@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smart-rice-farm-v5';
+const CACHE_NAME = 'smart-rice-farm-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -16,6 +16,8 @@ const BYPASS_HOSTS = [
   'api.open-meteo.com',
   'script.google.com',
   'script.googleusercontent.com',
+  'google-analytics.com',
+  'googletagmanager.com',
 ];
 
 self.addEventListener('install', (event) => {

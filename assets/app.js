@@ -10,6 +10,7 @@ const firebaseConfig = {
   storageBucket: "ai-smart-farm-2c987.firebasestorage.app",
   messagingSenderId: "568669163604",
   appId: "1:568669163604:web:7275a05c774f5326761dc1",
+  measurementId: "G-ZJVTFK4GCN",
 };
 
 // Security: set this to a server endpoint you control (Google Apps Script or Vercel /api/satellite-surface).
@@ -138,6 +139,7 @@ let activeTrxFilter = 'all';
 let authMode = 'login';
 let auth = null;
 let db = null;
+let analytics = null;
 let currentUser = null;
 let plotMap = null;
 let mapMarkers = null;
@@ -822,6 +824,7 @@ async function handleAuthSubmit(e) {
     try {
       const cred = await auth.createUserWithEmailAndPassword(email, password);
       if (name) await cred.user.updateProfile({ displayName: name });
+      trackEvent('sign_up', { method: 'email' });
       setAuthNotice('สมัครสมาชิกสำเร็จ กำลังเปิดแอป...', 'success');
     } catch (err) {
       setAuthNotice(friendlyAuthError(err));
@@ -832,6 +835,7 @@ async function handleAuthSubmit(e) {
     setAuthSubmitting(true);
     try {
       await auth.signInWithEmailAndPassword(email, password);
+      trackEvent('login', { method: 'email' });
     } catch (err) {
       setAuthNotice(friendlyAuthError(err));
     } finally {
@@ -990,6 +994,13 @@ async function loadUserFarm(user) {
   }, 180);
 }
 
+function trackEvent(eventName, params = {}) {
+  try {
+    if (!analytics || typeof analytics.logEvent !== 'function') return;
+    analytics.logEvent(eventName, params);
+  } catch {}
+}
+
 function setupFirebase() {
   const setup = document.getElementById('authSetupNotice');
   if (!isFirebaseConfigured()) {
@@ -1002,6 +1013,20 @@ function setupFirebase() {
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
     auth = firebase.auth();
     db = firebase.firestore();
+    if (
+      firebaseConfig.measurementId &&
+      /^G-[A-Z0-9]+$/i.test(firebaseConfig.measurementId) &&
+      typeof firebase.analytics === 'function' &&
+      typeof location !== 'undefined' &&
+      location.protocol === 'https:'
+    ) {
+      try {
+        analytics = firebase.analytics();
+        trackEvent('app_open', { host: location.hostname });
+      } catch (aErr) {
+        console.warn('Analytics init skipped:', aErr);
+      }
+    }
     auth.onAuthStateChanged(async (user) => {
       if (user) {
         try {
@@ -1114,6 +1139,7 @@ function switchTab(t) {
   const target = document.getElementById('tab-' + t);
   if (target) target.classList.add('active');
   syncBottomNavActive(t);
+  trackEvent('tab_view', { tab_name: t });
 
   document.documentElement.style.overflowY = 'auto';
   document.body.style.overflowY = 'auto';
@@ -2446,6 +2472,7 @@ function commitBoundaryPoints(points, sqm) {
 
   save(true);
   updateMapToolsUI();
+  trackEvent('boundary_save', { points: p.boundaryPoints.length });
   showMsg('บันทึกขอบเขตแปลงและคำนวณพื้นที่แล้ว');
 }
 
@@ -4073,6 +4100,7 @@ function createNewPlot(e) {
   e.target.reset();
   initRiceCalendarControls();
   save(true);
+  trackEvent('plot_create', { variety: document.getElementById('newVariety').value || 'pathum1' });
   showMsg('เพิ่มแปลงนาแล้ว ไปที่แท็บแผนที่เพื่อปักหมุดหรือตีขอบแปลง');
   goToMapSection(null, 'pin');
 }
@@ -4624,6 +4652,7 @@ function confirmEndSeason(e) {
 
   closeEndSeasonModal();
   save(true);
+  trackEvent('season_end');
   showMsg(`บันทึกประวัติ “${label}” และเริ่มรอบปลูกใหม่แล้ว`);
 }
 
@@ -5458,6 +5487,7 @@ function exportAccountingCSV() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    trackEvent('export_csv');
     showMsg('ส่งออกไฟล์ Excel (.csv) เรียบร้อยแล้ว');
   } catch (err) {
     console.error(err);
@@ -5546,6 +5576,7 @@ function printSeasonReport() {
     </div>
   `;
 
+  trackEvent('print_report', { kind: 'accounting' });
   window.print();
 }
 
@@ -6476,6 +6507,7 @@ function printGapReport() {
     </div>
   `;
 
+  trackEvent('print_report', { kind: 'gap' });
   window.print();
 }
 
