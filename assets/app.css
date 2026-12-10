@@ -1,27 +1,27 @@
 :root {
-  --bg-page: #f2f6f2;
+  --bg-page: #f5f7f6;
   --bg-surface: #ffffff;
-  --bg-subtle: #f5f8f4;
-  --border-soft: #e1e8e0;
-  --text-main: #1f2d27;
-  --text-muted: #5a6c63;
-  --brand-600: #1b7f5a;
-  --brand-700: #146447;
-  --brand-soft: #e7f4ee;
-  --shadow-card: 0 8px 24px -12px rgba(20, 60, 42, 0.12), 0 2px 6px -2px rgba(20, 60, 42, 0.05);
+  --bg-subtle: #f7f9f8;
+  --border-soft: #e6ece8;
+  --text-main: #182620;
+  --text-muted: #61736b;
+  --brand-600: #158059;
+  --brand-700: #116647;
+  --brand-soft: #e8f5ef;
+  --shadow-card: 0 4px 18px -10px rgba(16, 48, 34, 0.1), 0 1px 3px rgba(16, 48, 34, 0.04);
 }
 
 html.dark {
-  --bg-page: #0c1513;
-  --bg-surface: #13201c;
-  --bg-subtle: #182823;
-  --border-soft: #243832;
-  --text-main: #e8f1ec;
-  --text-muted: #96aba1;
+  --bg-page: #0b1210;
+  --bg-surface: #121c19;
+  --bg-subtle: #172420;
+  --border-soft: #23342e;
+  --text-main: #ebf3ef;
+  --text-muted: #93a89f;
   --brand-600: #34d399;
   --brand-700: #10b981;
   --brand-soft: rgba(16, 185, 129, 0.14);
-  --shadow-card: 0 12px 28px -14px rgba(0, 0, 0, 0.55);
+  --shadow-card: 0 10px 26px -14px rgba(0, 0, 0, 0.55);
 }
 
 html, body {
@@ -56,9 +56,54 @@ body {
 .app-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-soft);
-  border-radius: 1.5rem;
+  border-radius: 1.35rem;
   box-shadow: var(--shadow-card);
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.modal-sheet {
+  animation: modalPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.icon-action-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.icon-action-btn:hover {
+  background: var(--brand-soft);
+  color: var(--brand-700);
+}
+.icon-action-btn.danger:hover {
+  background: rgba(244, 63, 94, 0.12);
+  color: #e11d48;
+}
+
+/* Dashboard Collapsible Accordions */
+.dash-accordion summary::-webkit-details-marker {
+  display: none;
+}
+.dash-accordion .accordion-chevron {
+  transition: transform 0.2s ease;
+}
+.dash-accordion[open] .accordion-chevron {
+  transform: rotate(180deg);
 }
 
 .soft-panel {
@@ -130,7 +175,7 @@ html.dark .soft-panel {
 
 /* Toggle Switch */
 .toggle-checkbox:checked {
-  right: 0;
+  left: calc(100% - 1.125rem);
   border-color: #16a34a;
 }
 .toggle-checkbox:checked + .toggle-label {
@@ -154,14 +199,19 @@ html.dark .soft-panel {
 }
 
 .hour-card {
-  flex: 0 0 auto;
-  width: 78px;
-  border-radius: 1.1rem;
+  flex: 1 0 58px;
+  min-width: 58px;
+  border-radius: 1rem;
   border: 1px solid var(--border-soft);
   background: var(--bg-subtle);
-  padding: 0.65rem 0.35rem;
+  padding: 0.5rem 0.25rem;
   text-align: center;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.2rem;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
 .hour-card:hover {
@@ -169,16 +219,28 @@ html.dark .soft-panel {
 }
 
 .hour-card.dry {
-  border-color: #6ee7b7;
-  background: linear-gradient(180deg, #ecfdf5 0%, #f7fef9 100%);
+  border-color: #a7f3d0;
+  background: linear-gradient(180deg, #f0fdf7 0%, #ffffff 100%);
 }
 html.dark .hour-card.dry {
-  background: linear-gradient(180deg, rgba(16, 185, 129, 0.18) 0%, rgba(16, 185, 129, 0.06) 100%);
-  border-color: rgba(52, 211, 153, 0.45);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0.05) 100%);
+  border-color: rgba(52, 211, 153, 0.38);
 }
 
 .hour-card.now {
-  box-shadow: 0 0 0 2px #f59e0b, 0 6px 14px -6px rgba(245, 158, 11, 0.4);
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.75), 0 6px 14px -6px rgba(245, 158, 11, 0.35);
+}
+
+.hour-rain-pill {
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0.2rem 0.4rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
 }
 
 /* Modern Unified Weather Hub */
@@ -482,5 +544,44 @@ html.dark .ndvi-axis-text {
   }
   .weather-day-card {
     padding: 0.8rem;
+  }
+}
+
+/* Printable / PDF Farm Season Report */
+@media print {
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 12px;
+  }
+  #authGate, #appShell, #toast {
+    display: none !important;
+  }
+  #printReportView {
+    display: block !important;
+    padding: 0;
+    margin: 0;
+    background: #ffffff;
+    color: #0f172a;
+  }
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+    font-size: 11px;
+  }
+  .print-table th, .print-table td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    text-align: left;
+  }
+  .print-table th {
+    background: #f1f5f9 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-section {
+    margin-bottom: 16px;
+    page-break-inside: avoid;
   }
 }

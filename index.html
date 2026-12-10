@@ -9,24 +9,10 @@
   <title>Smart Rice Farm | แผนที่ดาวเทียมและผู้ช่วยชาวนาอัจฉริยะ</title>
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="manifest" href="manifest.json">
-  <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Prompt', 'sans-serif'] },
-          colors: {
-            rice: { 50: '#f2fbf7', 100: '#d3f4e3', 200: '#a9e8ca', 500: '#10b981', 600: '#059669', 700: '#047857', 800: '#065f46', 900: '#064e3b' },
-            soil: { 50: '#fdf8f3', 100: '#faeee1', 200: '#f3d8bc', 600: '#b45309', 700: '#92400e', 800: '#78350f', 900: '#451a03' }
-          }
-        }
-      }
-    };
-  </script>
+  <link rel="stylesheet" href="assets/tailwind.css">
   <link rel="stylesheet" href="assets/app.css">
 </head>
 <body class="antialiased selection:bg-emerald-500 selection:text-white transition-colors duration-300">
@@ -187,21 +173,24 @@
       <div class="grid grid-cols-4 gap-2">
         <button type="button" onclick="goToWaterLog()" class="quick-action-tile">
           <span class="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-300 flex items-center justify-center text-sm"><i class="fa-solid fa-droplet"></i></span>
-          <span class="text-[11px] font-bold">บันทึกน้ำ</span>
+          <span class="text-[10px] sm:text-[11px] font-bold leading-tight text-center">บันทึกน้ำ</span>
         </button>
         <button type="button" onclick="switchTab('water');setTimeout(()=>document.getElementById('lccCard')?.scrollIntoView({behavior:'smooth',block:'start'}),150)" class="quick-action-tile">
           <span class="w-9 h-9 rounded-xl bg-lime-100 dark:bg-lime-900/40 text-lime-700 dark:text-lime-300 flex items-center justify-center text-sm"><i class="fa-solid fa-swatchbook"></i></span>
-          <span class="text-[11px] font-bold">เทียบสีใบ</span>
+          <span class="text-[10px] sm:text-[11px] font-bold leading-tight text-center">เทียบสีใบ</span>
         </button>
         <button type="button" onclick="switchTab('cost')" class="quick-action-tile">
           <span class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-300 flex items-center justify-center text-sm"><i class="fa-solid fa-sack-dollar"></i></span>
-          <span class="text-[11px] font-bold">จดบัญชี</span>
+          <span class="text-[10px] sm:text-[11px] font-bold leading-tight text-center">จดบัญชี</span>
         </button>
-        <button type="button" onclick="switchTab('map')" class="quick-action-tile">
+        <button type="button" onclick="goToMapSection()" class="quick-action-tile">
           <span class="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center text-sm"><i class="fa-solid fa-satellite"></i></span>
-          <span class="text-[11px] font-bold">แผนที่/NDVI</span>
+          <span class="text-[10px] sm:text-[11px] font-bold leading-tight text-center">แผนที่</span>
         </button>
       </div>
+
+      <!-- Multi-Plot Farm Overview Banner (auto-shown when user has 2+ plots) -->
+      <div id="dashAllPlotsCard" class="hidden app-card p-3.5 sm:p-4"></div>
 
       <!-- 2. TODAY'S URGENT ACTIONS (Scouting Alert + Next Task + Water Decision) -->
       <div class="space-y-3">
@@ -263,68 +252,109 @@
           </div>
 
           <!-- 4 Frosted Glass Metric Pills -->
-          <div class="relative z-10 grid grid-cols-4 gap-2 mt-4">
-            <div class="weather-glass-pill px-2 py-2 text-center">
-              <div class="text-[9px] text-white/75 font-semibold"><i class="fa-solid fa-cloud-rain mr-1"></i>โอกาสฝน</div>
-              <div id="weatherRainValue" class="text-xs font-black text-white mt-0.5">--%</div>
+          <div class="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
+            <div class="weather-glass-pill px-2.5 py-2 text-center">
+              <div class="text-[10px] text-white/80 font-semibold"><i class="fa-solid fa-cloud-rain mr-1"></i>โอกาสฝน</div>
+              <div id="weatherRainValue" class="text-xs sm:text-sm font-black text-white mt-0.5 truncate">--%</div>
             </div>
-            <div class="weather-glass-pill px-2 py-2 text-center">
-              <div class="text-[9px] text-white/75 font-semibold"><i class="fa-solid fa-droplet mr-1"></i>ความชื้น</div>
-              <div id="weatherHumidityValue" class="text-xs font-black text-white mt-0.5">--%</div>
+            <div class="weather-glass-pill px-2.5 py-2 text-center">
+              <div class="text-[10px] text-white/80 font-semibold"><i class="fa-solid fa-droplet mr-1"></i>ความชื้น</div>
+              <div id="weatherHumidityValue" class="text-xs sm:text-sm font-black text-white mt-0.5 truncate">--%</div>
             </div>
-            <div class="weather-glass-pill px-2 py-2 text-center">
-              <div class="text-[9px] text-white/75 font-semibold"><i class="fa-solid fa-wind mr-1"></i>ลม</div>
-              <div id="weatherWindValue" class="text-xs font-black text-white mt-0.5">--</div>
+            <div class="weather-glass-pill px-2.5 py-2 text-center">
+              <div class="text-[10px] text-white/80 font-semibold"><i class="fa-solid fa-wind mr-1"></i>ลม</div>
+              <div id="weatherWindValue" class="text-xs sm:text-sm font-black text-white mt-0.5 truncate">--</div>
             </div>
-            <div class="weather-glass-pill px-2 py-2 text-center">
-              <div class="text-[9px] text-white/75 font-semibold"><i class="fa-solid fa-sun mr-1"></i>แดด</div>
-              <div id="weatherSolarValue" class="text-xs font-black text-white mt-0.5">--</div>
+            <div class="weather-glass-pill px-2.5 py-2 text-center">
+              <div class="text-[10px] text-white/80 font-semibold"><i class="fa-solid fa-sun mr-1"></i>แดด</div>
+              <div id="weatherSolarValue" class="text-xs sm:text-sm font-black text-white mt-0.5 truncate">--</div>
             </div>
           </div>
         </div>
 
         <!-- Attached Weather Intelligence Body -->
-        <div class="p-4 space-y-4">
-          <!-- Hourly Strip -->
+        <div class="p-3.5 sm:p-4 space-y-2.5">
+          <!-- Compact Hourly Strip (always visible) -->
           <div>
-            <div class="flex items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center justify-between gap-2 mb-2">
               <div class="text-xs font-extrabold flex items-center gap-1.5">
-                <i class="fa-solid fa-clock text-sky-500"></i>ช่วงเวลาปลอดฝนรายชั่วโมงวันนี้
+                <i class="fa-solid fa-clock text-sky-500"></i>รายชั่วโมงวันนี้
               </div>
               <span id="hourlyForecastBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">รอข้อมูล</span>
             </div>
-            <div id="hourlyForecastScroll" class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-              <div class="text-xs text-slate-500 py-3 px-1">กำลังรอข้อมูลรายชั่วโมง...</div>
+            <div id="hourlyForecastScroll" class="flex sm:grid sm:grid-cols-6 gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <div class="text-xs text-slate-500 py-2 px-1 col-span-6">กำลังรอข้อมูลรายชั่วโมง...</div>
             </div>
-            <p id="hourlyForecastNote" class="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">กรอบสีเขียว = แนวโน้มปลอดฝน (โอกาสฝน &lt; 30%)</p>
+            <p id="hourlyForecastNote" class="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 leading-snug">กรอบเขียว = ช่วงปลอดฝน (โอกาสฝน &lt; 30%)</p>
           </div>
 
-          <!-- Today's Spray & Fertilizer Readiness -->
-          <div class="pt-3.5 border-t border-slate-100 dark:border-slate-800">
-            <div class="flex items-center justify-between gap-2 mb-2.5">
-              <div class="text-xs font-extrabold flex items-center gap-1.5">
-                <i class="fa-solid fa-wand-magic-sparkles text-emerald-600"></i>ความเหมาะสมงานพ่นยา & ใส่ปุ๋ยวันนี้
+          <!-- Collapsible 1: Today's Spray & Fertilizer Readiness (folded by default) -->
+          <details class="dash-accordion border-t border-slate-100 dark:border-slate-800 pt-2.5">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none py-1">
+              <div class="text-xs font-extrabold flex items-center gap-1.5 min-w-0">
+                <i class="fa-solid fa-wand-magic-sparkles text-emerald-600 shrink-0"></i><span class="truncate">ความเหมาะสมงานพ่นยา & ใส่ปุ๋ยวันนี้</span>
               </div>
-              <span id="weatherAdviceBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">รอข้อมูล</span>
-            </div>
-            <div id="weatherTodayAdvice" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">กำลังดึงข้อมูลพยากรณ์สำหรับวางแผนงานในแปลงนา...</div>
-          </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span id="weatherAdviceBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">รอข้อมูล</span>
+                <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+              </div>
+            </summary>
+            <div id="weatherTodayAdvice" class="mt-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">กำลังดึงข้อมูลพยากรณ์สำหรับวางแผนงานในแปลงนา...</div>
+          </details>
 
-          <!-- 7-Day Farm Risk Strip -->
-          <div class="pt-3.5 border-t border-slate-100 dark:border-slate-800">
-            <div class="flex items-center justify-between gap-2 mb-2.5">
-              <div class="text-xs font-extrabold flex items-center gap-1.5">
-                <i class="fa-solid fa-shield-halved text-violet-500"></i>แนวโน้มความเสี่ยงแปลง 7 วันข้างหน้า
+          <!-- Collapsible 2: 7-Day Farm Risk & Rice Blast Indicator (folded by default) -->
+          <details class="dash-accordion border-t border-slate-100 dark:border-slate-800 pt-2.5">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none py-1">
+              <div class="text-xs font-extrabold flex items-center gap-1.5 min-w-0">
+                <i class="fa-solid fa-shield-halved text-violet-500 shrink-0"></i><span class="truncate">ความเสี่ยง 7 วัน & โรคไหม้จากอากาศ</span>
               </div>
-              <span id="farmForecastBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">รอข้อมูล</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span id="farmForecastBadge" class="text-[10px] font-bold rounded-full px-2 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">รอข้อมูล</span>
+                <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+              </div>
+            </summary>
+            <div class="mt-2.5 space-y-3">
+              <div>
+                <div id="farmForecastValues" class="grid grid-cols-3 gap-2">
+                  <div class="metric-card text-center !py-2"><div class="text-[10px] text-slate-500"><i class="fa-solid fa-droplet-slash mr-1 text-amber-500"></i>น้ำไม่พอ</div><div id="farmForecastDry" class="text-sm font-black mt-0.5">—</div></div>
+                  <div class="metric-card text-center !py-2"><div class="text-[10px] text-slate-500"><i class="fa-solid fa-cloud-showers-heavy mr-1 text-sky-500"></i>น้ำมากเกิน</div><div id="farmForecastWet" class="text-sm font-black mt-0.5">—</div></div>
+                  <div class="metric-card text-center !py-2"><div class="text-[10px] text-slate-500"><i class="fa-solid fa-temperature-high mr-1 text-rose-500"></i>ร้อนจัด</div><div id="farmForecastHeat" class="text-sm font-black mt-0.5">—</div></div>
+                </div>
+                <p id="farmForecastNote" class="text-[10px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">ประเมินจากพยากรณ์ฝน แดด และอุณหภูมิ 7 วัน</p>
+              </div>
+              <div id="blastRiskBox" class="pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <div class="text-[11px] font-extrabold flex items-center gap-1.5">
+                    <i class="fa-solid fa-virus text-amber-600"></i>ดัชนีความเสี่ยงโรคไหม้จากอากาศ
+                  </div>
+                  <span id="blastRiskBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">รอข้อมูล</span>
+                </div>
+                <div id="blastRiskDetail" class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">กำลังประเมินจากอุณหภูมิกลางคืน (20–25°C) ความชื้น และชั่วโมงใบเปียก...</div>
+              </div>
             </div>
-            <div id="farmForecastValues" class="grid grid-cols-3 gap-2">
-              <div class="metric-card text-center !py-2"><div class="text-[10px] text-slate-500"><i class="fa-solid fa-droplet-slash mr-1 text-amber-500"></i>น้ำไม่พอ</div><div id="farmForecastDry" class="text-sm font-black mt-0.5">—</div></div>
-              <div class="metric-card text-center !py-2"><div class="text-[10px] text-slate-500"><i class="fa-solid fa-cloud-showers-heavy mr-1 text-sky-500"></i>น้ำมากเกิน</div><div id="farmForecastWet" class="text-sm font-black mt-0.5">—</div></div>
-              <div class="metric-card text-center !py-2"><div class="text-[10px] text-slate-500"><i class="fa-solid fa-temperature-high mr-1 text-rose-500"></i>ร้อนจัด</div><div id="farmForecastHeat" class="text-sm font-black mt-0.5">—</div></div>
+          </details>
+
+          <!-- Collapsible 3: Observed Historical Season Weather Since Sowing (folded by default) -->
+          <details id="seasonWeatherBox" class="dash-accordion border-t border-slate-100 dark:border-slate-800 pt-2.5">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none py-1">
+              <div class="text-xs font-extrabold flex items-center gap-1.5 min-w-0">
+                <i class="fa-solid fa-clock-rotate-left text-sky-600 shrink-0"></i><span class="truncate">สรุปอากาศจริงสะสมตั้งแต่วันหว่าน</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span id="seasonWeatherBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">รอพิกัด</span>
+                <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+              </div>
+            </summary>
+            <div class="mt-2.5">
+              <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="metric-card !py-2"><div class="text-[9px] text-slate-500">ฝนสะสมจริง</div><div id="seasonRainSum" class="text-sm font-black text-sky-600 dark:text-sky-400 mt-0.5">—</div></div>
+                <div class="metric-card !py-2"><div class="text-[9px] text-slate-500">วันร้อนจัด (≥35°C)</div><div id="seasonHotDays" class="text-sm font-black text-rose-600 dark:text-rose-400 mt-0.5">—</div></div>
+                <div class="metric-card !py-2"><div class="text-[9px] text-slate-500">อุณหภูมิสูงสุด</div><div id="seasonMaxTemp" class="text-sm font-black text-amber-600 dark:text-amber-400 mt-0.5">—</div></div>
+              </div>
+              <div id="seasonWeatherAlert" class="hidden mt-2 rounded-xl border p-2.5 text-[11px] leading-relaxed"></div>
+              <p id="seasonWeatherNote" class="text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">ดึงข้อมูลอากาศย้อนหลังจริงจาก Open-Meteo Historical API</p>
             </div>
-            <p id="farmForecastNote" class="text-[10px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">ประเมินจากพยากรณ์ฝน แดด และอุณหภูมิ 7 วัน</p>
-          </div>
+          </details>
         </div>
       </div>
 
@@ -337,52 +367,54 @@
           </h2>
           <div class="flex items-center gap-2">
             <span class="text-[11px] font-bold text-slate-500" id="autoModeLabel">โหมดออโต้</span>
-            <div class="relative inline-block w-9 align-middle">
-              <input type="checkbox" id="autoModeToggle" onchange="toggleAutoMode()" class="toggle-checkbox absolute block w-4 h-4 rounded-full bg-white border-4 appearance-none cursor-pointer mt-0.5 ml-0.5">
-              <label for="autoModeToggle" class="toggle-label block overflow-hidden h-5 rounded-full bg-slate-300 cursor-pointer"></label>
+            <div class="relative inline-block w-10 h-5 align-middle">
+              <input type="checkbox" id="autoModeToggle" onchange="toggleAutoMode()" class="toggle-checkbox absolute top-0.5 left-0.5 block w-4 h-4 rounded-full bg-white border-2 border-slate-300 dark:border-slate-500 appearance-none cursor-pointer transition-all">
+              <label for="autoModeToggle" class="toggle-label block overflow-hidden h-5 rounded-full bg-slate-300 dark:bg-slate-600 cursor-pointer transition-colors"></label>
             </div>
           </div>
         </div>
         <div class="p-4">
-          <!-- Calendar Export & Browser Notification Controls -->
-          <div class="grid grid-cols-2 gap-2 mb-3">
-            <button type="button" onclick="exportScheduleICS()" class="map-tool-btn !border-emerald-200 dark:!border-emerald-800 !bg-emerald-50/70 dark:!bg-emerald-950/30 !text-emerald-800 dark:!text-emerald-200">
+          <!-- Compact Calendar & Notification Controls -->
+          <div class="flex flex-wrap items-center gap-1.5 mb-3">
+            <button type="button" onclick="exportScheduleICS()" class="text-[11px] font-bold inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 transition">
               <i class="fa-solid fa-calendar-plus text-emerald-600"></i>เพิ่มเข้าปฏิทิน (.ics)
             </button>
-            <button id="notifToggleBtn" type="button" onclick="toggleFarmNotifications()" class="map-tool-btn">
+            <button id="notifToggleBtn" type="button" onclick="toggleFarmNotifications()" class="text-[11px] font-bold inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:border-emerald-400 transition">
               <i id="notifStatusIcon" class="fa-solid fa-bell-slash text-slate-400"></i><span id="notifToggleText">เปิดแจ้งเตือนงาน</span>
             </button>
           </div>
-          <div class="flex items-center bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-700/40 mb-3.5">
-            <div class="w-2.5 h-2.5 rounded-full bg-amber-500 mr-2 shrink-0"></div>
-            <span class="text-[11px] font-bold text-amber-800 dark:text-amber-300">กรอบสีอำพันคือรอบงานปัจจุบันที่ควรตรวจสอบ</span>
-          </div>
+          <div id="checklistPhotoNote" class="hidden mb-3 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 px-3 py-2 text-[10px] leading-relaxed text-sky-900 dark:text-sky-200"></div>
           <div id="checklistTimeline" class="space-y-3"></div>
         </div>
       </div>
 
-      <!-- 5. SATELLITE SURFACE TELEMETRY -->
-      <div id="satelliteSurfaceCard" class="app-card p-4">
-        <div class="flex items-center justify-between gap-2 mb-3">
-          <div class="text-xs font-extrabold flex items-center gap-1.5">
-            <span class="w-7 h-7 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300 flex items-center justify-center"><i class="fa-solid fa-satellite-dish"></i></span>
-            ข้อมูลผิวดินจากดาวเทียมล่าสุด
+      <!-- 5. SATELLITE SURFACE TELEMETRY (collapsible by default) -->
+      <details id="satelliteSurfaceCard" class="dash-accordion app-card p-4">
+        <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+          <div class="text-xs font-extrabold flex items-center gap-1.5 min-w-0">
+            <span class="w-7 h-7 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0"><i class="fa-solid fa-satellite-dish"></i></span>
+            <span class="truncate">ข้อมูลผิวดินจากดาวเทียมล่าสุด</span>
           </div>
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 shrink-0">
             <span id="satelliteSurfaceBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300">รอเชื่อมต่อ</span>
-            <button type="button" onclick="refreshSatelliteSurfaceData(true)" title="รีเฟรชข้อมูลดาวเทียม" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-emerald-600 flex items-center justify-center text-xs"><i class="fa-solid fa-rotate"></i></button>
+            <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+          </div>
+        </summary>
+        <div class="mt-3">
+          <div id="satelliteSurfaceValues" class="grid grid-cols-3 gap-2">
+            <div class="metric-card text-center"><div class="text-[10px] text-slate-500">NDVI เฉลี่ย</div><div id="satelliteNdvi" class="text-base font-black text-emerald-700 dark:text-emerald-400 mt-0.5">—</div></div>
+            <div class="metric-card text-center"><div class="text-[10px] text-slate-500">อุณหภูมิผิว</div><div id="satelliteLST" class="text-base font-black mt-0.5">—</div></div>
+            <div class="metric-card text-center"><div class="text-[10px] text-slate-500">ความชื้นผิวดิน</div><div id="satelliteSoilMoisture" class="text-base font-black mt-0.5">—</div></div>
+          </div>
+          <div class="flex items-center justify-between gap-2 mt-2.5">
+            <p id="satelliteSurfaceNote" class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed flex-1">ปักหมุดแปลงเพื่อดึงค่าดัชนีพืชพรรณและอุณหภูมิผิว</p>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" onclick="refreshSatelliteSurfaceData(true)" title="รีเฟรชข้อมูลดาวเทียม" class="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-emerald-600 flex items-center justify-center text-xs"><i class="fa-solid fa-rotate"></i></button>
+              <button type="button" onclick="goToMapSection('ndviToolsHeader', null, true)" class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline">ดูกราฟ NDVI →</button>
+            </div>
           </div>
         </div>
-        <div id="satelliteSurfaceValues" class="grid grid-cols-3 gap-2">
-          <div class="metric-card text-center"><div class="text-[10px] text-slate-500">NDVI เฉลี่ย</div><div id="satelliteNdvi" class="text-base font-black text-emerald-700 dark:text-emerald-400 mt-0.5">—</div></div>
-          <div class="metric-card text-center"><div class="text-[10px] text-slate-500">อุณหภูมิผิว</div><div id="satelliteLST" class="text-base font-black mt-0.5">—</div></div>
-          <div class="metric-card text-center"><div class="text-[10px] text-slate-500">ความชื้นผิวดิน</div><div id="satelliteSoilMoisture" class="text-base font-black mt-0.5">—</div></div>
-        </div>
-        <div class="flex items-center justify-between gap-2 mt-2.5">
-          <p id="satelliteSurfaceNote" class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed flex-1">ปักหมุดแปลงเพื่อดึงค่าดัชนีพืชพรรณและอุณหภูมิผิว</p>
-          <button type="button" onclick="switchTab('map');setTimeout(()=>document.getElementById('ndviMapPanel')?.scrollIntoView({behavior:'smooth',block:'start'}),180)" class="shrink-0 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline">ดูกราฟ NDVI →</button>
-        </div>
-      </div>
+      </details>
 
     </section>
 
@@ -398,25 +430,27 @@
             <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">ปักหมุดพิกัด วัดระยะคันนา ตีขอบแปลง และวิเคราะห์สุขภาพข้าว NDVI</p>
           </div>
           <div class="flex flex-col gap-1.5 shrink-0">
-            <button id="mapToolsToggleBtn" type="button" onclick="toggleMapTools()" class="text-[10px] font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 rounded-xl border border-emerald-200/70 dark:border-emerald-800"><i class="fa-solid fa-sliders mr-1"></i>ซ่อนเครื่องมือ</button>
+            <button id="mapToolsToggleBtn" type="button" onclick="toggleMapTools()" class="text-[10px] font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 rounded-xl border border-emerald-200/70 dark:border-emerald-800"><i class="fa-solid fa-sliders mr-1"></i>แสดงเครื่องมือ / GPS</button>
             <button id="mapContentToggleBtn" type="button" onclick="toggleMapVisibility()" class="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-3 py-1.5 rounded-xl"><i class="fa-solid fa-chevron-up mr-1"></i>ซ่อนแผนที่</button>
           </div>
         </div>
 
         <div id="mapContent">
-          <!-- Map Toolbar -->
-          <div id="mapToolbar" class="mb-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
+          <!-- Map Toolbar (collapsed by default) -->
+          <div id="mapToolbar" class="hidden mb-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-3 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <span class="text-[11px] font-extrabold">เครื่องมือแผนที่</span>
-              <span id="mapModeLabel" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200">โหมดปักหมุด</span>
+              <span id="mapModeLabel" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-200">โหมดดูแผนที่</span>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              <button id="mapModePinBtn" type="button" onclick="setMapMode('pin')" class="map-tool-btn map-tool-active"><i class="fa-solid fa-location-dot"></i>ปักหมุดแปลง</button>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button id="mapModeViewBtn" type="button" onclick="setMapMode('view')" class="map-tool-btn map-tool-active"><i class="fa-solid fa-hand"></i>ดูแผนที่</button>
+              <button id="mapModePinBtn" type="button" onclick="setMapMode('pin')" class="map-tool-btn"><i class="fa-solid fa-location-dot"></i>ปักหมุดแปลง</button>
               <button id="mapModeBoundaryBtn" type="button" onclick="setMapMode('boundary')" class="map-tool-btn"><i class="fa-solid fa-border-all"></i>ตีขอบแปลง</button>
+              <button id="gpsWalkStartBtn" type="button" onclick="toggleGpsWalkBoundary()" class="map-tool-btn !border-sky-300 dark:!border-sky-700 !text-sky-700 dark:!text-sky-300"><i class="fa-solid fa-person-walking"></i>เดินวัดขอบ GPS</button>
               <button id="mapModeDistanceBtn" type="button" onclick="setMapMode('distance')" class="map-tool-btn"><i class="fa-solid fa-ruler"></i>วัดระยะทาง</button>
               <button id="mapModeAreaBtn" type="button" onclick="setMapMode('area')" class="map-tool-btn"><i class="fa-solid fa-draw-polygon"></i>วัดพื้นที่</button>
-              <button type="button" onclick="useMyLocation()" class="map-tool-btn col-span-2 sm:col-span-1"><i class="fa-solid fa-crosshairs text-sky-600"></i>ตำแหน่ง GPS</button>
+              <button type="button" onclick="useMyLocation()" class="map-tool-btn sm:col-span-2"><i class="fa-solid fa-crosshairs text-sky-600"></i>ปักหมุดตำแหน่ง GPS ปัจจุบัน</button>
             </div>
 
             <div class="grid grid-cols-3 gap-2">
@@ -445,6 +479,22 @@
             </div>
 
             <p id="mapInstruction" class="text-[11px] leading-relaxed text-emerald-800 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl px-3 py-2 font-medium">แตะบนแผนที่เพื่อปักหมุดตำแหน่งแปลงที่เลือก</p>
+          </div>
+
+          <!-- Live Walk-Around GPS Boundary Banner -->
+          <div id="gpsWalkBanner" class="hidden mb-2.5 rounded-2xl border-2 border-sky-400 dark:border-sky-600 bg-sky-50/90 dark:bg-sky-950/40 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-extrabold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
+                <i class="fa-solid fa-satellite-dish fa-fade text-sky-600"></i>กำลังเดินวัดขอบแปลงด้วย GPS
+              </div>
+              <span id="gpsWalkAccuracyBadge" class="text-[10px] font-bold rounded-full px-2 py-0.5 bg-white dark:bg-slate-800 text-sky-700 dark:text-sky-300">รอสัญญาณ GPS...</span>
+            </div>
+            <div id="gpsWalkStatusText" class="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">เดินช้าๆ ตามแนวคันนา ระบบจะเก็บจุดอัตโนมัติทุก 4 เมตร หรือกดปุ่มบันทึกจุดมุมเองได้</div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" onclick="captureGpsWalkCorner()" class="map-tool-btn !min-h-[34px] !py-1.5 !text-[10px]"><i class="fa-solid fa-map-pin text-sky-600"></i>ปักมุมนี้</button>
+              <button type="button" onclick="finishGpsWalkBoundary()" class="map-tool-btn map-tool-active !min-h-[34px] !py-1.5 !text-[10px]"><i class="fa-solid fa-check"></i>บันทึกขอบ</button>
+              <button type="button" onclick="stopGpsWalkBoundary(true)" class="map-tool-btn map-tool-danger !min-h-[34px] !py-1.5 !text-[10px]"><i class="fa-solid fa-xmark"></i>ยกเลิก</button>
+            </div>
           </div>
 
           <!-- View Switch -->
@@ -480,42 +530,61 @@
               <button type="button" onclick="clearBoundary()" class="map-tool-btn map-tool-danger"><i class="fa-solid fa-trash-can"></i>ลบขอบเขตแปลง</button>
             </div>
 
-            <div id="ndviMapPanel" class="mt-3.5 pt-3.5 border-t border-emerald-200 dark:border-emerald-800">
-              <div class="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 mb-2"><i class="fa-solid fa-leaf mr-1.5"></i>แผนที่ดัชนีพืชพรรณ (NDVI) รายพิกเซล · Sentinel-2</div>
-              <div class="grid grid-cols-2 gap-2 mb-2">
-                <label class="text-[10px] font-bold text-slate-600 dark:text-slate-300">ตั้งแต่<input id="ndviStartDate" type="date" class="mt-1 w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs px-2.5 py-2"></label>
-                <label class="text-[10px] font-bold text-slate-600 dark:text-slate-300">ถึง<input id="ndviEndDate" type="date" class="mt-1 w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs px-2.5 py-2"></label>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <button id="ndviRunBtn" type="button" onclick="runNdviMap()" class="map-tool-btn map-tool-active"><i class="fa-solid fa-satellite-dish"></i>วิเคราะห์สุขภาพข้าว</button>
-                <button type="button" onclick="clearNdviLayer(true)" class="map-tool-btn"><i class="fa-solid fa-eye-slash"></i>ซ่อนชั้น NDVI</button>
-              </div>
-              <div id="ndviMapResult" class="mt-2.5 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">เลือกช่วงวันที่ (ไม่เกิน 90 วัน) แล้วกด “วิเคราะห์สุขภาพข้าว” ระบบจะใช้ภาพ Sentinel-2 จริงที่เมฆน้อย</div>
-              <div class="mt-2.5">
-                <div class="h-2 rounded-full" style="background:linear-gradient(90deg,#d73027,#fc8d59,#fee08b,#a6d96a,#1a9850,#006837)"></div>
-                <div class="flex justify-between text-[9px] text-slate-500 mt-0.5"><span>ต่ำ (0.2)</span><span>ปานกลาง (0.5)</span><span>สูง (0.95)</span></div>
-              </div>
-            </div>
-
-            <!-- NDVI Time-Series Growth Curve -->
-            <div id="ndviSeriesPanel" class="mt-3.5 pt-3.5 border-t border-emerald-200 dark:border-emerald-800">
-              <div class="flex items-center justify-between gap-2 mb-2">
-                <div class="text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
-                  <i class="fa-solid fa-chart-line mr-1.5"></i>กราฟแนวโน้มสุขภาพข้าว NDVI ตามอายุข้าว
+            <!-- Collapsible Satellite NDVI Tools (collapsed by default) -->
+            <div class="mt-3.5 pt-3 border-t border-emerald-200 dark:border-emerald-800">
+              <button id="ndviToolsHeader" type="button" onclick="toggleNdviTools()" class="w-full flex items-center justify-between gap-2 rounded-xl bg-white/85 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-900 border border-emerald-200/80 dark:border-slate-700 px-3 py-2.5 text-left transition">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 text-xs"><i class="fa-solid fa-satellite-dish"></i></span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 truncate">เครื่องมือวิเคราะห์ดาวเทียม (NDVI & กราฟ)</div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400">แผนที่สุขภาพข้าว Sentinel-2 และกราฟแนวโน้มรายอายุ</div>
+                  </div>
                 </div>
-                <span id="ndviSeriesBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300">รอข้อมูล</span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span id="ndviToolsToggleLabel" class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/40 px-2 py-0.5 rounded-full">เปิดดู</span>
+                  <i id="ndviToolsChevron" class="fa-solid fa-chevron-down text-[11px] text-slate-400 transition-transform"></i>
+                </div>
+              </button>
+
+              <div id="ndviToolsBody" class="hidden mt-3 space-y-3.5">
+                <div id="ndviMapPanel">
+                  <div class="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 mb-2"><i class="fa-solid fa-leaf mr-1.5"></i>แผนที่ดัชนีพืชพรรณ (NDVI) รายพิกเซล · Sentinel-2</div>
+                  <div class="grid grid-cols-2 gap-2 mb-2">
+                    <label class="text-[10px] font-bold text-slate-600 dark:text-slate-300">ตั้งแต่<input id="ndviStartDate" type="date" class="mt-1 w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs px-2.5 py-2"></label>
+                    <label class="text-[10px] font-bold text-slate-600 dark:text-slate-300">ถึง<input id="ndviEndDate" type="date" class="mt-1 w-full rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs px-2.5 py-2"></label>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button id="ndviRunBtn" type="button" onclick="runNdviMap()" class="map-tool-btn map-tool-active"><i class="fa-solid fa-satellite-dish"></i>วิเคราะห์สุขภาพข้าว</button>
+                    <button type="button" onclick="clearNdviLayer(true)" class="map-tool-btn"><i class="fa-solid fa-eye-slash"></i>ซ่อนชั้น NDVI</button>
+                  </div>
+                  <div id="ndviMapResult" class="mt-2.5 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">เลือกช่วงวันที่ (ไม่เกิน 90 วัน) แล้วกด “วิเคราะห์สุขภาพข้าว” ระบบจะใช้ภาพ Sentinel-2 จริงที่เมฆน้อย</div>
+                  <div class="mt-2.5">
+                    <div class="h-2 rounded-full" style="background:linear-gradient(90deg,#d73027,#fc8d59,#fee08b,#a6d96a,#1a9850,#006837)"></div>
+                    <div class="flex justify-between text-[9px] text-slate-500 mt-0.5"><span>ต่ำ (0.2)</span><span>ปานกลาง (0.5)</span><span>สูง (0.95)</span></div>
+                  </div>
+                </div>
+
+                <!-- NDVI Time-Series Growth Curve -->
+                <div id="ndviSeriesPanel" class="pt-3.5 border-t border-emerald-200 dark:border-emerald-800">
+                  <div class="flex items-center justify-between gap-2 mb-2">
+                    <div class="text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
+                      <i class="fa-solid fa-chart-line mr-1.5"></i>กราฟแนวโน้มสุขภาพข้าว NDVI ตามอายุข้าว
+                    </div>
+                    <span id="ndviSeriesBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300">รอข้อมูล</span>
+                  </div>
+                  <p class="text-[10px] text-slate-600 dark:text-slate-300 mb-2.5 leading-relaxed">เปรียบเทียบค่า NDVI จริงของแปลงตั้งแต่วันหว่าน กับเส้นเกณฑ์การเจริญเติบโตมาตรฐานตามอายุข้าว</p>
+                  <div class="flex gap-2 mb-2.5">
+                    <button id="ndviSeriesFetchBtn" type="button" onclick="fetchNdviTimeSeries()" class="map-tool-btn map-tool-active flex-1">
+                      <i class="fa-solid fa-cloud-arrow-down"></i>ดึงกราฟ NDVI ย้อนหลัง
+                    </button>
+                    <button type="button" onclick="clearNdviSeriesHistory()" title="ล้างจุดกราฟที่บันทึกไว้" class="map-tool-btn px-3">
+                      <i class="fa-solid fa-rotate-left"></i>ล้างกราฟ
+                    </button>
+                  </div>
+                  <div id="ndviSeriesChartBox" class="rounded-2xl bg-white/95 dark:bg-slate-900/75 border border-emerald-100 dark:border-slate-700 p-3"></div>
+                  <div id="ndviSeriesAdvice" class="mt-2 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300"></div>
+                </div>
               </div>
-              <p class="text-[10px] text-slate-600 dark:text-slate-300 mb-2.5 leading-relaxed">เปรียบเทียบค่า NDVI จริงของแปลงตั้งแต่วันหว่าน กับเส้นเกณฑ์การเจริญเติบโตมาตรฐานตามอายุข้าว</p>
-              <div class="flex gap-2 mb-2.5">
-                <button id="ndviSeriesFetchBtn" type="button" onclick="fetchNdviTimeSeries()" class="map-tool-btn map-tool-active flex-1">
-                  <i class="fa-solid fa-cloud-arrow-down"></i>ดึงกราฟ NDVI ย้อนหลัง
-                </button>
-                <button type="button" onclick="clearNdviSeriesHistory()" title="ล้างจุดกราฟที่บันทึกไว้" class="map-tool-btn px-3">
-                  <i class="fa-solid fa-rotate-left"></i>ล้างกราฟ
-                </button>
-              </div>
-              <div id="ndviSeriesChartBox" class="rounded-2xl bg-white/95 dark:bg-slate-900/75 border border-emerald-100 dark:border-slate-700 p-3"></div>
-              <div id="ndviSeriesAdvice" class="mt-2 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300"></div>
             </div>
           </div>
 
@@ -590,6 +659,63 @@
         </div>
       </div>
 
+      <!-- AWD Field Water Tube Logger (15 cm threshold per IRRI / Thai Rice Dept) -->
+      <div id="awdTubeCard" class="app-card p-4 sm:p-5">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h2 class="text-sm font-extrabold flex items-center gap-2">
+            <span class="w-8 h-8 rounded-xl bg-cyan-100 dark:bg-cyan-900/40 text-cyan-700 dark:text-cyan-300 flex items-center justify-center"><i class="fa-solid fa-ruler-vertical"></i></span>
+            ท่อวัดระดับน้ำเปียกสลับแห้ง (AWD)
+          </h2>
+          <span id="awdStageBadge" class="text-[10px] font-bold bg-cyan-50 dark:bg-cyan-900/30 text-cyan-800 dark:text-cyan-300 px-2.5 py-1 rounded-full">เกณฑ์ -15 ซม.</span>
+        </div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3.5 leading-relaxed">
+          วัดระดับน้ำในท่อ PVC เจาะรู (ฝังลึก 20 ซม. โผล่ 5 ซม.) ตามแนวทางกรมการข้าว/IRRI: เมื่อลดถึง <b>-15 ซม. ใต้ผิวดิน</b> ให้สูบเข้าสูง <b>+5 ซม.</b> (งดปล่อยแห้งช่วงตั้งท้อง–ออกดอก)
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5">
+          <!-- Visual Tube Graphic -->
+          <div class="sm:col-span-4 flex flex-col items-center">
+            <div id="awdTubeGraphic" class="relative w-20 h-40 rounded-b-xl border-2 border-slate-400 dark:border-slate-500 bg-white dark:bg-slate-800 overflow-hidden shadow-inner">
+              <!-- Soil surface line at +10..-20 => 10/30 = 33.3% from top -->
+              <div class="absolute left-0 right-0 border-t-2 border-dashed border-amber-700/80 z-20" style="top:33.33%">
+                <span class="absolute right-0.5 -top-3.5 text-[8px] font-black text-amber-800 dark:text-amber-300 bg-white/80 dark:bg-slate-900/80 px-1 rounded">ผิวดิน 0</span>
+              </div>
+              <!-- -15cm AWD trigger line at 25/30 = 83.33% from top -->
+              <div class="absolute left-0 right-0 border-t-2 border-dashed border-rose-500 z-20" style="top:83.33%">
+                <span class="absolute right-0.5 -top-3.5 text-[8px] font-black text-rose-600 dark:text-rose-300 bg-white/80 dark:bg-slate-900/80 px-1 rounded">-15 ซม.</span>
+              </div>
+              <!-- Water fill -->
+              <div id="awdWaterFill" class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-sky-600/85 to-cyan-400/75 transition-all duration-300 z-10" style="height:60%"></div>
+            </div>
+            <div id="awdCurrentReadout" class="text-xs font-black text-sky-700 dark:text-sky-300 mt-1.5">0 ซม. (ระดับผิวดิน)</div>
+          </div>
+
+          <!-- Controls & Advice -->
+          <div class="sm:col-span-8 space-y-2.5">
+            <div>
+              <div class="flex justify-between items-center text-[10px] font-bold text-slate-500 mb-1">
+                <span>ระดับน้ำเทียบผิวดิน (+เหนือดิน / -ใต้ดิน)</span>
+                <span class="text-slate-400">+10 ถึง -20 ซม.</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="awdCmSlider" type="range" min="-20" max="10" step="1" value="0" oninput="syncAwdInput(this.value)" class="flex-1 accent-cyan-600 cursor-pointer">
+                <input id="awdCmInput" type="number" min="-20" max="15" step="0.5" value="0" oninput="syncAwdInput(this.value)" class="w-20 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-black text-center">
+                <span class="text-[11px] font-bold text-slate-500">ซม.</span>
+              </div>
+            </div>
+            <div id="awdDecisionBox" class="rounded-xl border p-2.5 text-[11px] leading-relaxed"></div>
+            <button type="button" onclick="saveAwdLog()" class="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm transition">
+              <i class="fa-solid fa-floppy-disk mr-1.5"></i>บันทึกระดับน้ำในท่อ AWD วันนี้
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-4 border-t border-slate-100 dark:border-slate-700/80 pt-3.5">
+          <div class="text-xs font-bold text-slate-500 mb-2">ประวัติการวัดท่อ AWD</div>
+          <div id="awdHistoryList" class="space-y-2"></div>
+        </div>
+      </div>
+
       <!-- Digital Leaf Color Chart (LCC) -->
       <div id="lccCard" class="app-card p-4 sm:p-5">
         <div class="flex items-center justify-between gap-2 mb-1">
@@ -603,7 +729,7 @@
           สุ่มตรวจใบบนสุดที่คลี่เต็มที่ 10 กอ (ช่วงเช้า 8–10 โมง หรือบ่าย 2–4 โมง หันหลังบังแดด) แล้วแตะแถบสีที่ใกล้เคียงค่าเฉลี่ยที่สุด เพื่อดูว่าควรใส่ยูเรียเพิ่มหรือควรงด
         </p>
 
-        <div id="lccSwatchesGrid" class="grid grid-cols-4 gap-2 mb-3.5"></div>
+        <div id="lccSwatchesGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3.5"></div>
         <div id="lccAdviceBox" class="rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-lime-200 dark:border-lime-800/60 p-3.5 text-xs space-y-2"></div>
         <button type="button" onclick="saveLccReading()" class="mt-3 w-full bg-lime-600 hover:bg-lime-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm transition">
           <i class="fa-solid fa-check mr-1.5"></i>บันทึกผลเทียบสีใบวันนี้
@@ -702,6 +828,19 @@
             </div>
           </div>
           <div id="soilFertResultBox" class="rounded-xl bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800/60 p-3 text-xs space-y-2.5"></div>
+          <!-- One-Click Fertilizer Cost Logging -->
+          <form id="fertQuickCostForm" onsubmit="logFertilizerCostQuick(event)" class="rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 p-3 space-y-2">
+            <div class="text-[11px] font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+              <i class="fa-solid fa-receipt"></i>บันทึกค่าปุ๋ยที่ใส่จริงเข้าบัญชีต้นทุน (คลิกเดียว)
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input type="text" id="fertQuickDesc" placeholder="เช่น ยูเรีย 46-0-0 (3 กระสอบ)" required class="sm:col-span-2 w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-bold">
+              <input type="number" id="fertQuickCost" min="1" step="1" placeholder="ค่าใช้จ่าย (฿)" required class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-bold">
+            </div>
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 rounded-xl text-[11px] transition">
+              <i class="fa-solid fa-plus mr-1"></i>บันทึกรายจ่ายปุ๋ยลงบัญชีทันที
+            </button>
+          </form>
         </div>
       </div>
 
@@ -765,9 +904,72 @@
               <input type="number" id="chemPhiInput" value="14" min="0" required class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-bold">
             </div>
           </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">ค่าสารเคมี / ค่าจ้างพ่น (บาท) — <span class="font-normal text-slate-400">ใส่ยอดเพื่อลงบัญชีต้นทุนอัตโนมัติ (เว้นว่างได้)</span></label>
+            <input type="number" id="chemCostInput" min="0" step="1" placeholder="เช่น 1200 (ถ้ากรอกจะเพิ่มในหมวด ยา/สารเคมี ให้อัตโนมัติ)" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-bold">
+          </div>
           <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm transition">บันทึกประวัติการพ่น</button>
         </form>
         <div class="mt-4 border-t border-slate-100 dark:border-slate-700/80 pt-4" id="chemHistoryList"></div>
+      </div>
+
+      <!-- Tank Mix / Sprayer & Drone Calculator -->
+      <div id="tankMixCard" class="app-card p-4 sm:p-5">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <h2 class="text-sm font-extrabold flex items-center gap-2">
+            <span class="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 flex items-center justify-center"><i class="fa-solid fa-flask"></i></span>
+            คำนวณผสมยา / ปุ๋ยน้ำ (เป้พ่น & โดรน)
+          </h2>
+          <span class="text-[10px] font-bold bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 px-2.5 py-1 rounded-full">อิงอัตราบนฉลาก</span>
+        </div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 leading-relaxed">กรอกอัตราแนะนำจากฉลากผลิตภัณฑ์และขนาดถังพ่น เพื่อคำนวณปริมาณตวงต่อถังและจำนวนถังที่ต้องใช้จริง</p>
+
+        <div class="bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+          <!-- Sprayer Presets -->
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="applyTankPreset(16, 60)" class="cat-pill !text-[10px]">เป้ 16 ลิตร</button>
+            <button type="button" onclick="applyTankPreset(20, 60)" class="cat-pill !text-[10px]">เป้ 20 ลิตร</button>
+            <button type="button" onclick="applyTankPreset(200, 80)" class="cat-pill !text-[10px]">ถัง 200 ลิตร</button>
+            <button type="button" onclick="applyTankPreset(10, 5)" class="cat-pill !text-[10px]">โดรน 10 ลิตร</button>
+            <button type="button" onclick="applyTankPreset(20, 5)" class="cat-pill !text-[10px]">โดรน 20 ลิตร</button>
+            <button type="button" onclick="applyTankPreset(30, 5)" class="cat-pill !text-[10px]">โดรน 30 ลิตร</button>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">เกณฑ์บนฉลาก</label>
+              <select id="mixRateMode" onchange="renderTankMixCalc()" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-2 text-xs font-bold">
+                <option value="per20L">ต่อน้ำ 20 ลิตร</option>
+                <option value="perRai">ต่อพื้นที่ 1 ไร่</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">อัตราแนะนำ</label>
+              <input id="mixLabelRate" type="number" min="0.1" step="0.5" value="30" oninput="renderTankMixCalc()" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-2 text-xs font-bold">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">หน่วยสาร</label>
+              <select id="mixUnit" onchange="renderTankMixCalc()" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-2 text-xs font-bold">
+                <option value="ml">มล. (ซีซี)</option>
+                <option value="g">กรัม</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">ขนาดถัง (ลิตร)</label>
+              <input id="mixTankSize" type="number" min="1" step="1" value="20" oninput="renderTankMixCalc()" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-2 text-xs font-bold">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">น้ำพ่น (ลิตร/ไร่)</label>
+              <input id="mixWaterPerRai" type="number" min="1" step="1" value="60" oninput="renderTankMixCalc()" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-2 text-xs font-bold">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">พื้นที่พ่น (ไร่)</label>
+              <input id="mixAreaRai" type="number" min="0.1" step="0.25" value="1" oninput="renderTankMixCalc()" class="w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-2.5 py-2 text-xs font-bold">
+            </div>
+          </div>
+
+          <div id="tankMixResultBox" class="rounded-xl bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800/60 p-3 text-xs space-y-2"></div>
+        </div>
       </div>
     </section>
 
@@ -827,9 +1029,20 @@
             <span class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300 flex items-center justify-center"><i class="fa-solid fa-chart-pie"></i></span>
             บัญชีต้นทุน-กำไร และจุดคุ้มทุน
           </h2>
-          <button type="button" onclick="openEndSeasonModal()" class="text-[11px] font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700/60 px-3 py-1.5 rounded-xl transition">
-            <i class="fa-solid fa-flag-checkered mr-1.5"></i>จบฤดูปลูก & เริ่มรอบใหม่
-          </button>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="exportAccountingCSV()" class="text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/60 px-2.5 py-1.5 rounded-xl transition" title="ส่งออกไฟล์ Excel (.csv)">
+              <i class="fa-solid fa-file-csv mr-1"></i>Excel
+            </button>
+            <button type="button" onclick="printSeasonReport()" class="text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 rounded-xl transition" title="พิมพ์รายงานสรุป / บันทึก PDF">
+              <i class="fa-solid fa-print mr-1"></i>PDF
+            </button>
+            <button type="button" onclick="printGapReport()" class="text-[11px] font-bold bg-sky-50 hover:bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-700/60 px-2.5 py-1.5 rounded-xl transition" title="พิมพ์แบบฟอร์มบันทึกแปลงมาตรฐาน GAP ข้าว">
+              <i class="fa-solid fa-file-shield mr-1"></i>ใบ GAP
+            </button>
+            <button type="button" onclick="openEndSeasonModal()" class="text-[11px] font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700/60 px-2.5 py-1.5 rounded-xl transition">
+              <i class="fa-solid fa-flag-checkered mr-1"></i>จบฤดูปลูก
+            </button>
+          </div>
         </div>
 
         <!-- Summary KPIs -->
@@ -891,6 +1104,42 @@
           <p id="yieldEstNote" class="text-[10px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">ประเมินจากดัชนี NDVI ล่าสุด พันธุ์ข้าว และพื้นที่แปลง</p>
         </div>
 
+        <!-- Rice Moisture & Milling Price Calculator -->
+        <div id="moistureCalcCard" class="mb-4 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/70 to-orange-50/40 dark:from-slate-900 dark:to-slate-800/90 p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-extrabold text-amber-900 dark:text-amber-300">
+              <i class="fa-solid fa-scale-balanced text-amber-600 mr-1.5"></i>คำนวณน้ำหนักและราคาขายตามความชื้นข้าว
+            </div>
+            <span class="text-[9px] font-bold rounded-full px-2 py-0.5 bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-300">มาตรฐาน 15%</span>
+          </div>
+          <p class="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed">
+            คำนวณน้ำหนักเทียบความชื้นมาตรฐาน 15% ตามสูตรมวลแห้งจริง และเปรียบเทียบขายสดกับตาก/อบ (กรอกเกณฑ์หักความชื้นของโรงสีในพื้นที่ได้เอง)
+          </p>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">น้ำหนักข้าวสด (กก.)</label>
+              <input id="moistWetKg" type="number" min="1" step="1" value="5000" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">ความชื้นที่วัดได้ (%)</label>
+              <input id="moistActualPct" type="number" min="10" max="35" step="0.5" value="25" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">ราคาฐาน 15% (฿/ตัน)</label>
+              <input id="moistBasePriceTon" type="number" min="1000" step="100" value="10500" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">โรงสีหัก (฿/ตัน ต่อ 1%)</label>
+              <input id="moistDeductPerPct" type="number" min="0" step="10" value="200" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+            </div>
+            <div class="col-span-2 sm:col-span-2">
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">ค่าตาก/ค่าอบลดชื้น (฿/ตันสด · เว้น 0 ได้)</label>
+              <input id="moistDryCostTon" type="number" min="0" step="50" value="300" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+            </div>
+          </div>
+          <div id="moistureCalcResult" class="rounded-xl bg-white/90 dark:bg-slate-800/90 border border-amber-200/80 dark:border-slate-700 p-3 text-xs space-y-2"></div>
+        </div>
+
         <!-- Harvest Income Form -->
         <form onsubmit="addHarvestIncome(event)" class="space-y-2.5 mb-4 bg-emerald-50/70 dark:bg-emerald-900/20 p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-700/50">
           <h3 class="text-xs font-extrabold text-emerald-800 dark:text-emerald-300"><i class="fa-solid fa-sack-dollar mr-1.5"></i>บันทึกขายข้าว</h3>
@@ -950,7 +1199,7 @@
           <span class="w-8 h-8 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-300 flex items-center justify-center"><i class="fa-solid fa-camera"></i></span>
           สมุดภาพแปลงนา (ตามระยะ)
         </h2>
-        <p class="text-[11px] text-slate-400 mb-3.5">แตะรูปเพื่อดูขยาย เปลี่ยนรูป หรือลบได้ (เก็บในอุปกรณ์นี้ ไม่ซิงก์ไปอุปกรณ์อื่น)</p>
+        <p class="text-[11px] text-slate-400 mb-3.5">แตะรูปเพื่อดูขยาย เปลี่ยนรูป หรือลบได้ (เก็บแยกในฐานข้อมูล IndexedDB ของอุปกรณ์นี้ ไม่กินพื้นที่เซฟหลัก)</p>
         <div class="grid grid-cols-2 gap-3" id="photoGalleryGrid"></div>
       </div>
     </section>
@@ -976,7 +1225,7 @@
           <div class="grid grid-cols-3 gap-2">
             <div><label class="block text-[11px] font-bold text-slate-500 mb-1">ไร่</label><input type="number" id="setRai" min="0" required class="form-input"></div>
             <div><label class="block text-[11px] font-bold text-slate-500 mb-1">งาน</label><input type="number" id="setNgan" min="0" max="3" required class="form-input"></div>
-            <div><label class="block text-[11px] font-bold text-slate-500 mb-1">ตร.ว.</label><input type="number" id="setWah" min="0" max="99" step="0.1" required class="form-input"></div>
+            <div><label class="block text-[11px] font-bold text-slate-500 mb-1">ตร.ว.</label><input type="number" id="setWah" min="0" max="99.9" step="0.1" required class="form-input"></div>
           </div>
           <div>
             <label class="block text-[11px] font-bold text-slate-500 mb-1">พันธุ์ข้าว</label>
@@ -997,7 +1246,7 @@
           <div class="bg-emerald-50/80 dark:bg-emerald-900/20 p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-800">
             <div class="text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1"><i class="fa-solid fa-map-pin mr-1"></i>พิกัดหมุดของแปลงนี้</div>
             <div id="settingsPinStatus" class="text-[11px] text-slate-600 dark:text-slate-300">ยังไม่ได้ปักหมุด</div>
-            <button type="button" onclick="switchTab('map');setMapToolsCollapsed(false);showMsg('แตะตำแหน่งบนแผนที่เพื่อปักหมุดแปลงนี้')" class="mt-2.5 bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 text-xs font-bold px-3.5 py-2 rounded-xl">
+            <button type="button" onclick="goToMapSection('plotMap','pin');showMsg('แตะตำแหน่งบนแผนที่เพื่อปักหมุดแปลงนี้')" class="mt-2.5 bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 text-xs font-bold px-3.5 py-2 rounded-xl">
               <i class="fa-solid fa-map-location-dot mr-1.5"></i>ไปปักหมุด / ตีขอบบนแผนที่
             </button>
           </div>
@@ -1020,16 +1269,53 @@
         </div>
       </div>
 
+      <!-- Offline PWA & Satellite Endpoint Settings -->
+      <div class="app-card p-4 sm:p-5 space-y-4">
+        <div>
+          <h2 class="text-sm font-extrabold flex items-center gap-2 mb-1.5">
+            <span class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center"><i class="fa-solid fa-satellite-dish"></i></span>
+            เชื่อมต่อระบบดาวเทียม (NDVI / Earth Engine)
+          </h2>
+          <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 mb-3">ระบุ URL ของ Backend ที่คุณ Deploy เอง (เช่น Vercel <code class="text-[10px] bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded">/api/satellite-surface</code> หรือ Google Apps Script) เพื่อรองรับแผนที่ NDVI รายพิกเซลและกราฟย้อนหลัง</p>
+          <div class="space-y-2">
+            <input type="url" id="satEndpointInput" placeholder="https://your-app.vercel.app/api/satellite-surface" class="form-input !text-xs">
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="saveSatelliteEndpoint()" class="map-tool-btn map-tool-active"><i class="fa-solid fa-floppy-disk"></i>บันทึก URL</button>
+              <button type="button" id="satTestBtn" onclick="testSatelliteEndpoint()" class="map-tool-btn"><i class="fa-solid fa-plug-circle-check text-emerald-600"></i>ทดสอบเชื่อมต่อ</button>
+              <button type="button" onclick="resetSatelliteEndpoint()" class="map-tool-btn"><i class="fa-solid fa-rotate-left text-slate-500"></i>ค่าเริ่มต้น</button>
+            </div>
+            <div id="satEndpointTestResult" class="hidden text-[11px] leading-relaxed rounded-xl border px-3 py-2"></div>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-slate-100 dark:border-slate-700/80">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="text-xs font-extrabold flex items-center gap-2">
+              <i class="fa-solid fa-mobile-screen-button text-sky-600"></i>โหมดแอปมือถือ & ใช้งานออฟไลน์ (PWA)
+            </div>
+            <span id="pwaOfflineBadge" class="text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">ออนไลน์</span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed mb-2.5">บันทึกข้อมูลได้แม้ไม่มีเน็ตกลางทุ่งนา เมื่อกลับมาออนไลน์ระบบจะซิงก์ขึ้นคลาวด์ให้อัตโนมัติ</p>
+          <div class="flex flex-wrap gap-2">
+            <button id="pwaInstallBtn" type="button" onclick="promptPwaInstall()" class="hidden map-tool-btn map-tool-active"><i class="fa-solid fa-download"></i>ติดตั้งแอปลงหน้าจอมือถือ</button>
+            <button type="button" onclick="syncCloud()" class="map-tool-btn"><i class="fa-solid fa-cloud-arrow-up text-sky-600"></i>ซิงก์ข้อมูลคลาวด์ตอนนี้</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Backup & Restore -->
       <div class="app-card p-4 sm:p-5">
         <h2 class="text-sm font-extrabold flex items-center gap-2 mb-2">
           <span class="w-8 h-8 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-300 flex items-center justify-center"><i class="fa-solid fa-floppy-disk"></i></span>
-          สำรอง / นำเข้าข้อมูล
+          สำรอง / นำเข้าข้อมูล & รายงาน
         </h2>
         <p class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 mb-3.5">ไฟล์สำรองรวมทุกแปลง บัญชี ประวัติน้ำ/ยา ขอบเขตแผนที่ และรูปในสมุดภาพ</p>
         <div class="grid grid-cols-2 gap-2.5">
-          <button type="button" onclick="exportFarmData()" class="map-tool-btn"><i class="fa-solid fa-download text-emerald-600"></i>ส่งออกไฟล์สำรอง</button>
+          <button type="button" onclick="exportFarmData()" class="map-tool-btn"><i class="fa-solid fa-download text-emerald-600"></i>ส่งออกไฟล์สำรอง (.json)</button>
           <label class="map-tool-btn cursor-pointer"><i class="fa-solid fa-upload text-sky-600"></i>นำเข้าไฟล์สำรอง<input type="file" accept="application/json,.json" class="hidden" onchange="importFarmData(event)"></label>
+          <button type="button" onclick="exportAccountingCSV()" class="map-tool-btn"><i class="fa-solid fa-file-csv text-emerald-600"></i>ส่งออกบัญชี Excel (.csv)</button>
+          <button type="button" onclick="printSeasonReport()" class="map-tool-btn"><i class="fa-solid fa-print text-slate-600 dark:text-slate-300"></i>พิมพ์รายงานบัญชี (PDF)</button>
+          <button type="button" onclick="printGapReport()" class="map-tool-btn col-span-2 !border-sky-200 dark:!border-sky-800 !text-sky-700 dark:!text-sky-300"><i class="fa-solid fa-file-shield text-sky-600"></i>พิมพ์สมุดบันทึกแปลงมาตรฐาน GAP ข้าว (PDF)</button>
         </div>
         <p class="text-[10px] text-amber-700 dark:text-amber-300 mt-2.5">การนำเข้าจะแทนที่ข้อมูลแปลงทั้งหมดในบัญชีนี้ (ระบบจะถามยืนยันก่อน)</p>
       </div>
@@ -1068,7 +1354,7 @@
 
   <!-- ==================== MODALS ==================== -->
   <!-- 7-Day Weather Modal -->
-  <div id="weatherModal" class="fixed inset-0 z-[70] bg-slate-900/70 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-5">
+  <div id="weatherModal" onclick="if(event.target===this)this.classList.add('hidden')" class="fixed inset-0 z-[70] bg-slate-900/70 backdrop-blur-sm hidden flex items-center justify-center p-3 sm:p-5">
     <div class="bg-[#f7f9f6] dark:bg-slate-900 w-full max-w-2xl max-h-[90vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-200 dark:border-slate-700">
       <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center bg-emerald-50/70 dark:bg-slate-800 shrink-0">
         <div>
@@ -1089,15 +1375,22 @@
     </div>
   </div>
 
-  <!-- Plot Selector Modal -->
-  <div id="plotSelectModal" class="fixed inset-0 z-[70] bg-slate-900/75 backdrop-blur-sm hidden flex items-end sm:items-center justify-center p-4 pb-0 sm:pb-4">
-    <div class="bg-slate-50 dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] border border-slate-200 dark:border-slate-700">
-      <div class="p-4 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center">
-        <h3 class="font-extrabold text-base">เลือกแปลงนา</h3>
-        <button type="button" onclick="document.getElementById('plotSelectModal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+  <!-- Plot Selector & Multi-Plot Overview Modal -->
+  <div id="plotSelectModal" onclick="if(event.target===this)this.classList.add('hidden')" class="fixed inset-0 z-[70] bg-slate-900/75 backdrop-blur-sm hidden flex items-end sm:items-center justify-center p-4 pb-0 sm:pb-4">
+    <div class="modal-sheet bg-slate-50 dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[86vh] border border-slate-200 dark:border-slate-700">
+      <div class="p-4 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 space-y-2.5 shrink-0">
+        <div class="flex justify-between items-center">
+          <h3 class="font-extrabold text-base">ภาพรวม & เลือกแปลงนา</h3>
+          <button type="button" onclick="document.getElementById('plotSelectModal').classList.add('hidden')" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div id="modalFarmSummary" class="rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/60 dark:from-emerald-950/40 dark:to-slate-900 border border-emerald-200/70 dark:border-emerald-800/60 p-3"></div>
+        <div id="plotSearchWrap" class="relative hidden">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+          <input type="text" id="plotSearchInput" oninput="renderPlotSelector()" placeholder="ค้นหาชื่อแปลง หรือพันธุ์ข้าว..." class="form-input !pl-8 !py-2 !text-xs">
+        </div>
       </div>
       <div class="p-4 overflow-y-auto space-y-2.5" id="modalPlotList"></div>
-      <div class="p-4 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700">
+      <div class="p-4 bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 shrink-0">
         <button type="button" onclick="openAddPlotModal()" class="w-full border-2 border-dashed border-emerald-400 text-emerald-700 dark:text-emerald-300 font-bold py-3 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 hover:bg-emerald-100 transition">
           <i class="fa-solid fa-plus mr-2"></i>เพิ่มแปลงนาใหม่
         </button>
@@ -1106,8 +1399,8 @@
   </div>
 
   <!-- Add Plot Modal -->
-  <div id="addPlotModal" class="fixed inset-0 z-[80] bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-800 rounded-3xl w-full max-w-sm p-5 shadow-2xl border border-slate-200 dark:border-slate-700">
+  <div id="addPlotModal" onclick="if(event.target===this)this.classList.add('hidden')" class="fixed inset-0 z-[80] bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-800 rounded-3xl w-full max-w-sm max-h-[90vh] overflow-y-auto p-5 shadow-2xl border border-slate-200 dark:border-slate-700">
       <div class="flex justify-between items-center mb-4">
         <h3 class="font-extrabold text-base">เพิ่มแปลงนาใหม่</h3>
         <button type="button" onclick="document.getElementById('addPlotModal').classList.add('hidden')" class="text-slate-400 bg-slate-100 dark:bg-slate-700 w-8 h-8 rounded-full flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
@@ -1117,7 +1410,7 @@
         <div class="grid grid-cols-3 gap-2">
           <input type="number" id="newRai" placeholder="ไร่" min="0" required class="form-input">
           <input type="number" id="newNgan" placeholder="งาน" min="0" max="3" value="0" class="form-input">
-          <input type="number" id="newWah" placeholder="ตร.ว." min="0" max="99" value="0" class="form-input">
+          <input type="number" id="newWah" placeholder="ตร.ว." min="0" max="99.9" step="0.1" value="0" class="form-input">
         </div>
         <select id="newVariety" class="form-input"></select>
         <select id="newSoilType" class="form-input">
@@ -1136,7 +1429,7 @@
   </div>
 
   <!-- End Season & Start New Crop Modal -->
-  <div id="endSeasonModal" class="fixed inset-0 z-[140] bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="endSeasonModal" onclick="if(event.target===this)closeEndSeasonModal()" class="fixed inset-0 z-[140] bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-800 rounded-3xl w-full max-w-md p-5 shadow-2xl border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
       <div class="flex justify-between items-center mb-3">
         <h3 class="font-extrabold text-base flex items-center gap-2"><i class="fa-solid fa-flag-checkered text-amber-500"></i>จบฤดูปลูก & เริ่มรอบใหม่</h3>
@@ -1151,9 +1444,15 @@
           <input type="text" id="endSeasonLabel" required placeholder="เช่น นาปี 2569" class="form-input !text-xs">
         </div>
         <div id="endSeasonSummaryBox" class="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-3 space-y-1.5"></div>
-        <div>
-          <label class="block text-[10px] font-bold text-slate-500 mb-1">ผลผลิตข้าวจริงที่เก็บเกี่ยวได้รวมทั้งแปลง (กก.)</label>
-          <input type="number" id="endSeasonActualKg" min="0" step="1" placeholder="กรอกน้ำหนักรวม กก. (เว้น 0 ได้หากไม่ระบุ)" class="form-input !text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">วันที่เก็บเกี่ยวจริง</label>
+            <input type="date" id="endSeasonHarvestDate" required class="form-input !text-xs">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">ผลผลิตข้าวจริงรวมทั้งแปลง (กก.)</label>
+            <input type="number" id="endSeasonActualKg" min="0" step="1" placeholder="เว้น 0 ได้หากไม่ระบุ" class="form-input !text-xs">
+          </div>
         </div>
         <div class="pt-2 border-t border-slate-200 dark:border-slate-700">
           <div class="font-extrabold text-xs text-emerald-700 dark:text-emerald-300 mb-2"><i class="fa-solid fa-seedling mr-1"></i>ตั้งค่ารอบปลูกใหม่</div>
@@ -1177,7 +1476,7 @@
   </div>
 
   <!-- Custom Confirm Modal (works reliably on all mobile webviews) -->
-  <div id="confirmModal" class="fixed inset-0 z-[160] bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="confirmModal" onclick="if(event.target===this)closeConfirmModal(false)" class="fixed inset-0 z-[160] bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-800 rounded-3xl w-full max-w-xs p-5 shadow-2xl border border-slate-200 dark:border-slate-700 text-center">
       <div id="confirmModalIconWrap" class="w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-900/30 text-rose-600 flex items-center justify-center text-lg mx-auto mb-3">
         <i class="fa-solid fa-triangle-exclamation"></i>
@@ -1191,9 +1490,26 @@
     </div>
   </div>
 
+  <!-- Universal Edit Log Modal (Transaction / Water / Chemical / Scouting) -->
+  <div id="editLogModal" onclick="if(event.target===this)closeEditLogModal()" class="fixed inset-0 z-[145] bg-slate-900/75 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="modal-sheet bg-white dark:bg-slate-800 rounded-3xl w-full max-w-sm p-5 shadow-2xl border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center mb-3.5">
+        <h3 id="editLogModalTitle" class="font-extrabold text-sm flex items-center gap-2"><i class="fa-solid fa-pen-to-square text-emerald-600"></i>แก้ไขรายการ</h3>
+        <button type="button" onclick="closeEditLogModal()" class="text-slate-400 bg-slate-100 dark:bg-slate-700 w-8 h-8 rounded-full flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form id="editLogForm" onsubmit="saveEditedLog(event)" class="space-y-3 text-xs">
+        <div id="editLogFields" class="space-y-2.5"></div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeEditLogModal()" class="flex-1 py-2.5 rounded-xl font-bold bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200">ยกเลิก</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm">บันทึกการแก้ไข</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Photo Viewer Modal -->
-  <div id="photoViewerModal" class="fixed inset-0 z-[150] bg-black/85 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl border border-slate-700">
+  <div id="photoViewerModal" onclick="if(event.target===this)closePhotoViewer()" class="fixed inset-0 z-[150] bg-black/85 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl w-full max-w-md overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-700">
       <div class="p-3.5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
         <div>
           <div id="photoViewerTitle" class="font-extrabold text-sm">ภาพแปลงนา</div>
@@ -1212,6 +1528,9 @@
     </div>
   </div>
 </div><!-- /appShell -->
+
+<!-- Dedicated Print / PDF Season Report View -->
+<div id="printReportView" class="hidden"></div>
 
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>

@@ -23,16 +23,16 @@ const RICE_V = {
   kdml105: { name: 'ขาวดอกมะลิ 105', days: 120, group: 'หอม/ข้าวขาว' },
   rd15: { name: 'กข15', days: 115, group: 'หอม/ข้าวขาว' },
   rd43: { name: 'กข43', days: 95, group: 'หอม/ข้าวขาว' },
-  rd85: { name: 'กข85', days: 115, group: 'หอม/ข้าวขาว' },
-  rd95: { name: 'กข95', days: 100, group: 'หอม/ข้าวขาว' },
-  pathum1: { name: 'ปทุมธานี 1', days: 105, group: 'หอม/ข้าวขาว' },
+  rd85: { name: 'กข85', days: 118, group: 'หอม/ข้าวขาว' },
+  rd95: { name: 'กข95 (ดกเจ้าพระยา)', days: 100, group: 'หอม/ข้าวขาว' },
+  pathum1: { name: 'ปทุมธานี 1', days: 110, group: 'หอม/ข้าวขาว' },
   rd6: { name: 'กข6', days: 130, group: 'ข้าวเหนียว' },
   sanpatong1: { name: 'สันป่าตอง 1', days: 130, group: 'ข้าวเหนียว' },
-  maejo2: { name: 'แม่โจ้ 2', days: 125, group: 'ข้าวเหนียว' },
-  khaoniaoniaogu: { name: 'เขี้ยวงู', days: 130, group: 'ข้าวเหนียว' },
+  maejo2: { name: 'กข-แม่โจ้ 2', days: 135, group: 'ข้าวเหนียว' },
+  khaoniaoniaogu: { name: 'เขี้ยวงู 8974', days: 130, group: 'ข้าวเหนียว' },
   rd22: { name: 'กข22', days: 130, group: 'ข้าวเหนียว' },
   riceberry: { name: 'ไรซ์เบอร์รี่', days: 130, group: 'ข้าวเพื่อสุขภาพ' },
-  tubtim: { name: 'ทับทิมชุมแพ', days: 130, group: 'ข้าวเพื่อสุขภาพ' },
+  tubtim: { name: 'ทับทิมชุมแพ (กข69)', days: 135, group: 'ข้าวเพื่อสุขภาพ' },
 };
 
 const RICE_SENSITIVITY = {
@@ -146,18 +146,33 @@ let streetTileLayer = null;
 let satelliteTileLayer = null;
 let satelliteLabelsLayer = null;
 let activeMapBase = 'satellite';
-let mapMode = 'pin';
+let mapMode = 'view';
 let mapMeasurePoints = [];
-let mapToolsCollapsed = false;
+let mapToolsCollapsed = true;
 let mapContentCollapsed = false;
+let ndviToolsCollapsed = true;
 let mapNeedsFit = true;
 let mapViewAll = false;
 let saveTimer = null;
 let isLoadingState = false;
 let cloudReady = false;
+let pendingCloudSync = false;
+let deferredInstallPrompt = null;
+let authBusy = false;
+let _editLogContext = null;
 let weatherData = null;
 let weatherRequestedKey = '';
 let weatherFetchBusy = false;
+let seasonWeatherData = null;
+let seasonWeatherKey = '';
+let seasonWeatherBusy = false;
+let knownCloudPlotIds = new Set();
+let _awdCmCurrent = 0;
+let gpsWalkWatchId = null;
+let gpsWalkPoints = [];
+let gpsWalkLastPos = null;
+let gpsWalkLiveMarker = null;
+let _tankMixLastPlotId = null;
 let satelliteSurfaceData = null;
 let satelliteRequestedKey = '';
 let satelliteFetchBusy = false;
@@ -169,10 +184,19 @@ let _confirmCallback = null;
 let _viewingPhotoStageId = null;
 let _selectedLccLevel = 3;
 let ndviSeriesBusy = false;
+let ndviSeriesError = '';
+let stagesInitializedForPlot = null;
 const openStages = new Set();
 
+function isValidISODate(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T12:00:00');
+  return !Number.isNaN(d.getTime());
+}
+
 function dateISO(d = new Date()) {
-  const x = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  const safe = (d instanceof Date && !Number.isNaN(d.getTime())) ? d : new Date();
+  const x = new Date(safe.getTime() - safe.getTimezoneOffset() * 60000);
   return x.toISOString().slice(0, 10);
 }
 
@@ -196,6 +220,7 @@ function createPlotDefaults() {
     tasks: {},
     customDates: {},
     wLogs: [],
+    awdLogs: [],
     cLogs: [],
     lccLogs: [],
     scoutLogs: [],
@@ -236,13 +261,23 @@ function isPlotPinned(plot) {
 }
 
 function addD(dateStr, days) {
-  const d = new Date(dateStr + 'T12:00:00');
-  d.setDate(d.getDate() + days);
+  const baseStr = isValidISODate(dateStr) ? dateStr : dateISO();
+  const d = new Date(baseStr + 'T12:00:00');
+  d.setDate(d.getDate() + (Number(days) || 0));
   return d;
 }
 
 function fmtD(d) {
-  return new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+  const dt = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(dt.getTime())) return '—';
+  return dt.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+}
+
+function calendarDayDiff(fromDateStr, toDateStr = dateISO()) {
+  if (!isValidISODate(fromDateStr) || !isValidISODate(toDateStr)) return null;
+  const a = new Date(fromDateStr + 'T00:00:00');
+  const b = new Date(toDateStr + 'T00:00:00');
+  return Math.round((b - a) / 86400000);
 }
 
 function fmtNum(v, d = 0) {
@@ -268,10 +303,11 @@ function showMsg(msg) {
   }, 2800);
 }
 
-function openConfirmModal({ title, message, confirmText = 'ยืนยัน', cancelText = 'ยกเลิก', danger = false, onConfirm }) {
+function openConfirmModal({ title, message, confirmText = 'ยืนยัน', cancelText = 'ยกเลิก', danger = false, onConfirm, onCancel }) {
   const modal = document.getElementById('confirmModal');
   if (!modal) {
     if (window.confirm(message)) onConfirm && onConfirm();
+    else if (onCancel) onCancel();
     return;
   }
   document.getElementById('confirmModalTitle').textContent = title || 'ยืนยันการทำรายการ';
@@ -289,7 +325,10 @@ function openConfirmModal({ title, message, confirmText = 'ยืนยัน', 
       ? 'w-11 h-11 rounded-2xl bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 flex items-center justify-center text-lg mx-auto mb-3'
       : 'w-11 h-11 rounded-2xl bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-lg mx-auto mb-3';
   }
-  _confirmCallback = onConfirm || null;
+  _confirmCallback = (ok) => {
+    if (ok && typeof onConfirm === 'function') onConfirm();
+    else if (!ok && typeof onCancel === 'function') onCancel();
+  };
   modal.classList.remove('hidden');
 }
 
@@ -298,7 +337,17 @@ function closeConfirmModal(confirmed) {
   if (modal) modal.classList.add('hidden');
   const cb = _confirmCallback;
   _confirmCallback = null;
-  if (confirmed && typeof cb === 'function') cb();
+  if (typeof cb === 'function') cb(Boolean(confirmed));
+}
+
+function askConfirmAsync(opts) {
+  return new Promise((resolve) => {
+    openConfirmModal({
+      ...opts,
+      onConfirm: () => resolve(true),
+      onCancel: () => resolve(false),
+    });
+  });
 }
 
 function toneBadgeClass(t) {
@@ -314,6 +363,21 @@ function toneBadgeClass(t) {
 // ============================================================================
 // State Normalization & Cloud Sync
 // ============================================================================
+function ensureUniqueIds(arr, seedOffset = 0) {
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set();
+  const base = Date.now() - 100000 + seedOffset * 1000;
+  return arr.filter((item) => item && typeof item === 'object').map((item, idx) => {
+    let id = Number(item.id);
+    if (!Number.isFinite(id) || seen.has(id)) {
+      id = base + idx;
+      while (seen.has(id)) id++;
+    }
+    seen.add(id);
+    return { ...item, id };
+  });
+}
+
 function normalizeState(raw) {
   const base = createDefaultState();
   if (!raw || typeof raw !== 'object') return base;
@@ -325,20 +389,40 @@ function normalizeState(raw) {
           .map((pt) => ({ lat: Number(pt?.lat), lng: Number(pt?.lng) }))
           .filter((pt) => Number.isFinite(pt.lat) && Number.isFinite(pt.lng))
       : [];
+    const safeSowDate = isValidISODate(p?.sowDate) ? p.sowDate : defaultDate;
+    const safeVariety = p?.variety && RICE_V[p.variety] ? p.variety : 'pathum1';
+    let rai = Math.max(0, Number(p?.rai) || 0);
+    let ngan = Math.max(0, Math.min(3, Math.floor(Number(p?.ngan) || 0)));
+    let wah = Math.max(0, Math.round((Number(p?.wah) || 0) * 10) / 10);
+    if (wah >= 100) {
+      ngan += Math.floor(wah / 100);
+      wah = Math.round((wah % 100) * 10) / 10;
+      if (ngan >= 4) {
+        rai += Math.floor(ngan / 4);
+        ngan = ngan % 4;
+      }
+    }
     return {
       ...createPlotDefaults(),
       ...(p || {}),
       id: String(p?.id || ('p' + i)),
+      name: String(p?.name || `แปลงนา ${i + 1}`),
+      rai,
+      ngan,
+      wah,
+      variety: safeVariety,
+      sowDate: safeSowDate,
       lat: isValidCoord(p?.lat) ? Number(p.lat) : null,
       lng: isValidCoord(p?.lng) ? Number(p.lng) : null,
       tasks: p?.tasks && typeof p.tasks === 'object' ? p.tasks : {},
       customDates: p?.customDates && typeof p.customDates === 'object' ? p.customDates : {},
-      wLogs: Array.isArray(p?.wLogs) ? p.wLogs : [],
-      cLogs: Array.isArray(p?.cLogs) ? p.cLogs : [],
-      lccLogs: Array.isArray(p?.lccLogs) ? p.lccLogs : [],
-      scoutLogs: Array.isArray(p?.scoutLogs) ? p.scoutLogs : [],
-      trxs: Array.isArray(p?.trxs) ? p.trxs : [],
-      seasonHistory: Array.isArray(p?.seasonHistory) ? p.seasonHistory : [],
+      wLogs: ensureUniqueIds(p?.wLogs, i * 10 + 1),
+      awdLogs: ensureUniqueIds(p?.awdLogs, i * 10 + 7),
+      cLogs: ensureUniqueIds(p?.cLogs, i * 10 + 2),
+      lccLogs: ensureUniqueIds(p?.lccLogs, i * 10 + 3),
+      scoutLogs: ensureUniqueIds(p?.scoutLogs, i * 10 + 4),
+      trxs: ensureUniqueIds(p?.trxs, i * 10 + 5),
+      seasonHistory: ensureUniqueIds(p?.seasonHistory, i * 10 + 6),
       ndviHistory: Array.isArray(p?.ndviHistory) ? p.ndviHistory : [],
       photos: p?.photos && typeof p.photos === 'object' ? p.photos : {},
       soilTest: p?.soilTest && typeof p.soilTest === 'object' ? { n: 'med', p: 'med', k: 'med', ...p.soilTest } : { n: 'med', p: 'med', k: 'med' },
@@ -360,13 +444,121 @@ function readLocalState() {
   }
 }
 
+// ============================================================================
+// IndexedDB Photo Store (keeps localStorage lean & avoids 5MB quota overflow)
+// ============================================================================
+const PhotoStore = (() => {
+  const DB_NAME = 'SmartRiceFarmPhotosDB';
+  const STORE_NAME = 'photos';
+  let dbPromise = null;
+
+  function openDB() {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const idb = req.result;
+          if (!idb.objectStoreNames.contains(STORE_NAME)) {
+            idb.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+    return dbPromise;
+  }
+
+  function makeKey(uid, plotId, stageId) {
+    return `${uid || 'anon'}:${plotId}:${stageId}`;
+  }
+
+  async function put(uid, plotId, stageId, entry) {
+    const idb = await openDB();
+    if (!idb) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = idb.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(entry, makeKey(uid, plotId, stageId));
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  async function remove(uid, plotId, stageId) {
+    const idb = await openDB();
+    if (!idb) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = idb.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(makeKey(uid, plotId, stageId));
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  async function removePlot(uid, plotId) {
+    const idb = await openDB();
+    if (!idb) return;
+    await Promise.all(GALLERY_STAGES.map((st) => remove(uid, plotId, st.id)));
+  }
+
+  async function loadAllForUser(uid, plots) {
+    const idb = await openDB();
+    if (!idb || !Array.isArray(plots)) return false;
+    for (const p of plots) {
+      p.photos = p.photos && typeof p.photos === 'object' ? p.photos : {};
+      for (const st of GALLERY_STAGES) {
+        const existing = getPhotoEntry(p.photos[st.id]);
+        if (existing) {
+          // Migrate legacy localStorage/imported base64 photo into IndexedDB
+          await put(uid, p.id, st.id, existing);
+        } else {
+          const stored = await new Promise((resolve) => {
+            try {
+              const tx = idb.transaction(STORE_NAME, 'readonly');
+              const req = tx.objectStore(STORE_NAME).get(makeKey(uid, p.id, st.id));
+              req.onsuccess = () => resolve(req.result || null);
+              req.onerror = () => resolve(null);
+            } catch {
+              resolve(null);
+            }
+          });
+          if (stored) p.photos[st.id] = stored;
+        }
+      }
+    }
+    return true;
+  }
+
+  return { put, remove, removePlot, loadAllForUser, available: () => typeof indexedDB !== 'undefined' };
+})();
+
 function saveLocal() {
   try {
-    localStorage.setItem(localKey(), JSON.stringify(state));
+    // Strip heavy photo data URLs when IndexedDB is available so localStorage never overflows 5MB
+    const toStore = PhotoStore.available() ? cloudSafeState() : state;
+    localStorage.setItem(localKey(), JSON.stringify(toStore));
   } catch (err) {
     console.error(err);
     showMsg('พื้นที่เก็บข้อมูลในเบราว์เซอร์เต็มหรือถูกปิด');
   }
+}
+
+function cloudSafePlot(plot) {
+  const copy = JSON.parse(JSON.stringify(plot));
+  copy.photos = {};
+  return copy;
 }
 
 function cloudSafeState() {
@@ -385,6 +577,20 @@ function mergePhotosFromLocal(cloud, local) {
   return cloud;
 }
 
+function updateOnlineStatusUI() {
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const badge = document.getElementById('pwaOfflineBadge');
+  if (badge) {
+    badge.textContent = online ? 'ออนไลน์' : 'ออฟไลน์ (บันทึกในเครื่อง)';
+    badge.className = online
+      ? 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+      : 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200';
+  }
+  if (!online && currentUser) {
+    setCloudStatus('ออฟไลน์ · บันทึกไว้ในเครื่องแล้ว', 'neutral');
+  }
+}
+
 function setCloudStatus(message, type = 'neutral') {
   const el = document.getElementById('cloudSyncStatus');
   if (!el) return;
@@ -401,35 +607,79 @@ function setCloudStatus(message, type = 'neutral') {
 
 async function syncCloud() {
   if (!currentUser || !db) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    pendingCloudSync = true;
+    setCloudStatus('ออฟไลน์ · รอซิงก์อัตโนมัติเมื่อมีเน็ต', 'neutral');
+    updateOnlineStatusUI();
+    return;
+  }
   if (!cloudReady) {
+    pendingCloudSync = true;
     setCloudStatus('คลาวด์ยังไม่พร้อม · ข้อมูลอยู่ในเครื่อง', 'error');
     return;
   }
   const uid = currentUser.uid;
   setCloudStatus('กำลังซิงก์ข้อมูล…', 'busy');
   try {
-    await db.collection('users').doc(uid).collection('farm').doc('state').set(
-      {
-        farmData: cloudSafeState(),
+    const userRef = db.collection('users').doc(uid);
+    const plotsCol = userRef.collection('plots');
+    const metaRef = userRef.collection('farm').doc('meta');
+    const currentPlots = Array.isArray(state.plots) ? state.plots : [];
+    const currentIds = new Set(currentPlots.map((p) => String(p.id)));
+    const batch = db.batch();
+
+    let oversizePlot = null;
+    currentPlots.forEach((p) => {
+      const safePlot = cloudSafePlot(p);
+      const approxBytes = JSON.stringify(safePlot).length;
+      if (approxBytes > 900000) oversizePlot = p.name || p.id;
+      batch.set(plotsCol.doc(String(p.id)), {
+        plotData: safePlot,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-      },
-      { merge: true }
-    );
-    if (currentUser && currentUser.uid === uid) setCloudStatus('ซิงก์คลาวด์แล้ว', 'ok');
+      });
+    });
+
+    // Remove deleted plot docs from cloud
+    knownCloudPlotIds.forEach((oldId) => {
+      if (!currentIds.has(oldId)) {
+        batch.delete(plotsCol.doc(oldId));
+      }
+    });
+
+    batch.set(metaRef, {
+      schemaVersion: 2,
+      currPlot: state.currPlot || null,
+      theme: state.theme || 'light',
+      plotOrder: currentPlots.map((p) => String(p.id)),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+
+    await batch.commit();
+    knownCloudPlotIds = currentIds;
+    pendingCloudSync = false;
+    if (currentUser && currentUser.uid === uid) {
+      setCloudStatus(oversizePlot ? `ซิงก์แล้ว (แปลง ${oversizePlot} ใกล้เต็ม)` : 'ซิงก์คลาวด์แล้ว (รายแปลง)', 'ok');
+    }
   } catch (err) {
     console.error('Cloud sync failed:', err);
-    setCloudStatus('ซิงก์ไม่สำเร็จ · เก็บไว้ในเครื่องแล้ว', 'error');
-    showMsg('บันทึกในเครื่องแล้ว แต่ซิงก์คลาวด์ไม่สำเร็จ');
+    pendingCloudSync = true;
+    setCloudStatus('ซิงก์ไม่สำเร็จ · จะลองใหม่เมื่อออนไลน์', 'error');
+    showMsg('บันทึกในเครื่องแล้ว จะซิงก์ขึ้นคลาวด์อัตโนมัติเมื่อต่อเน็ต');
   }
 }
 
 function persistWithoutFullRender(immediate = false) {
   if (!currentUser) return;
   saveLocal();
-  if (!isLoadingState && db && cloudReady) {
-    clearTimeout(saveTimer);
-    if (immediate) syncCloud();
-    else saveTimer = setTimeout(syncCloud, 600);
+  if (!isLoadingState && db) {
+    pendingCloudSync = true;
+    if (cloudReady) {
+      clearTimeout(saveTimer);
+      if (immediate) syncCloud();
+      else saveTimer = setTimeout(syncCloud, 600);
+    } else {
+      updateOnlineStatusUI();
+    }
   }
 }
 
@@ -437,10 +687,15 @@ function save(immediate = false) {
   if (!currentUser) return;
   saveLocal();
   renderAll();
-  if (!isLoadingState && db && cloudReady) {
-    clearTimeout(saveTimer);
-    if (immediate) syncCloud();
-    else saveTimer = setTimeout(syncCloud, 600);
+  if (!isLoadingState && db) {
+    pendingCloudSync = true;
+    if (cloudReady) {
+      clearTimeout(saveTimer);
+      if (immediate) syncCloud();
+      else saveTimer = setTimeout(syncCloud, 600);
+    } else {
+      updateOnlineStatusUI();
+    }
   }
 }
 
@@ -503,8 +758,52 @@ function friendlyAuthError(err) {
   return messages[err.code] || ('ทำรายการไม่สำเร็จ: ' + (err.message || err.code || 'เกิดข้อผิดพลาด'));
 }
 
+function setAuthSubmitting(busy) {
+  authBusy = Boolean(busy);
+  const btn = document.getElementById('authSubmitBtn');
+  const txt = document.getElementById('authSubmitText');
+  const icon = btn?.querySelector('i');
+  if (btn) {
+    btn.disabled = authBusy;
+    btn.classList.toggle('opacity-70', authBusy);
+    btn.classList.toggle('cursor-not-allowed', authBusy);
+  }
+  const reg = authMode === 'register';
+  if (txt) txt.textContent = authBusy ? (reg ? 'กำลังสมัครสมาชิก...' : 'กำลังเข้าสู่ระบบ...') : (reg ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ');
+  if (icon) icon.className = authBusy ? 'fa-solid fa-spinner fa-spin mr-2' : (reg ? 'fa-solid fa-user-plus mr-2' : 'fa-solid fa-right-to-bracket mr-2');
+}
+
+function resetPlotSessionCaches(resetMapView = true) {
+  stopGpsWalkBoundary(false);
+  weatherData = null;
+  weatherRequestedKey = '';
+  seasonWeatherData = null;
+  seasonWeatherKey = '';
+  satelliteSurfaceData = null;
+  satelliteRequestedKey = '';
+  ndviSeriesError = '';
+  mapMeasurePoints = [];
+  if (mapDrawLayer) mapDrawLayer.clearLayers();
+  clearNdviLayer(false);
+  if (resetMapView) {
+    mapNeedsFit = true;
+    mapViewAll = false;
+  }
+  const ndviRes = document.getElementById('ndviMapResult');
+  if (ndviRes) ndviRes.textContent = 'เลือกช่วงวันที่ (ไม่เกิน 90 วัน) แล้วกด “วิเคราะห์สุขภาพข้าว” ระบบจะใช้ภาพ Sentinel-2 จริงที่เมฆน้อย';
+  const measRes = document.getElementById('mapMeasureResult');
+  if (measRes) measRes.textContent = 'ยังไม่มีการวัดระยะหรือพื้นที่';
+  openStages.clear();
+  stagesInitializedForPlot = null;
+  activeTrxFilter = 'all';
+  document.querySelectorAll('[data-trx-filter]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.trxFilter === 'all');
+  });
+}
+
 async function handleAuthSubmit(e) {
   e.preventDefault();
+  if (authBusy) return;
   clearAuthNotice();
   if (!isFirebaseConfigured() || !auth) {
     setAuthNotice('ยังไม่ได้ตั้งค่า Firebase: แก้ firebaseConfig ใน assets/app.js แล้วเปิด Authentication > Email/Password');
@@ -519,18 +818,24 @@ async function handleAuthSubmit(e) {
       setAuthNotice('รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
       return;
     }
+    setAuthSubmitting(true);
     try {
       const cred = await auth.createUserWithEmailAndPassword(email, password);
       if (name) await cred.user.updateProfile({ displayName: name });
       setAuthNotice('สมัครสมาชิกสำเร็จ กำลังเปิดแอป...', 'success');
     } catch (err) {
       setAuthNotice(friendlyAuthError(err));
+    } finally {
+      setAuthSubmitting(false);
     }
   } else {
+    setAuthSubmitting(true);
     try {
       await auth.signInWithEmailAndPassword(email, password);
     } catch (err) {
       setAuthNotice(friendlyAuthError(err));
+    } finally {
+      setAuthSubmitting(false);
     }
   }
 }
@@ -554,6 +859,8 @@ async function resetPassword() {
 }
 
 async function logout() {
+  clearTimeout(saveTimer);
+  resetPlotSessionCaches(true);
   if (auth) {
     try {
       await auth.signOut();
@@ -571,14 +878,50 @@ async function loadUserFarm(user) {
   const local = readLocalState();
   let loaded = null;
   let cloudReadSucceeded = false;
+  let needsV2Migration = false;
+  knownCloudPlotIds = new Set();
 
   try {
     if (!db) throw new Error('Firestore is not initialized');
-    const snap = await db.collection('users').doc(user.uid).collection('farm').doc('state').get();
+    const userRef = db.collection('users').doc(user.uid);
+    const [metaSnap, plotsSnap] = await Promise.all([
+      userRef.collection('farm').doc('meta').get(),
+      userRef.collection('plots').get(),
+    ]);
     cloudReadSucceeded = true;
-    if (snap.exists) {
-      const data = snap.data();
-      loaded = data.farmData || null;
+
+    if (metaSnap.exists && Number(metaSnap.data()?.schemaVersion) >= 2) {
+      const meta = metaSnap.data() || {};
+      const plotMap = new Map();
+      plotsSnap.forEach((doc) => {
+        const pd = doc.data()?.plotData;
+        if (pd && typeof pd === 'object') {
+          plotMap.set(doc.id, { ...pd, id: String(pd.id || doc.id) });
+          knownCloudPlotIds.add(doc.id);
+        }
+      });
+      const order = Array.isArray(meta.plotOrder) ? meta.plotOrder.map(String) : [];
+      const orderedPlots = [];
+      order.forEach((id) => {
+        if (plotMap.has(id)) {
+          orderedPlots.push(plotMap.get(id));
+          plotMap.delete(id);
+        }
+      });
+      plotMap.forEach((pd) => orderedPlots.push(pd));
+      loaded = {
+        currPlot: meta.currPlot || (orderedPlots[0]?.id ?? null),
+        theme: meta.theme || 'light',
+        plots: orderedPlots,
+      };
+    } else {
+      // Fall back to legacy single-document users/{uid}/farm/state and auto-migrate to v2
+      const legacySnap = await userRef.collection('farm').doc('state').get();
+      if (legacySnap.exists) {
+        const data = legacySnap.data();
+        loaded = data.farmData || null;
+        if (loaded) needsV2Migration = true;
+      }
     }
   } catch (err) {
     console.warn('โหลด Firestore ไม่สำเร็จ: จะไม่เขียนข้อมูลกลับไปทับคลาวด์', err);
@@ -599,7 +942,16 @@ async function loadUserFarm(user) {
     } catch (err) {
       console.warn('อ่านข้อมูลเวอร์ชันเก่าไม่ได้', err);
     }
-    if (legacy && window.confirm('พบข้อมูลจากเวอร์ชันเก่าที่เก็บอยู่ในเบราว์เซอร์นี้ ต้องการนำเข้าข้อมูลนั้นเข้าบัญชี ' + (user.email || 'ปัจจุบัน') + ' หรือไม่?')) {
+    let shouldImportLegacy = false;
+    if (legacy) {
+      shouldImportLegacy = await askConfirmAsync({
+        title: 'พบข้อมูลเวอร์ชันเก่าในเครื่อง',
+        message: 'ต้องการนำเข้าข้อมูลแปลงนาที่เก็บไว้ในเบราว์เซอร์นี้เข้าสู่บัญชี ' + (user.email || 'ปัจจุบัน') + ' หรือไม่?',
+        confirmText: 'นำเข้าข้อมูล',
+        cancelText: 'เริ่มใหม่',
+      });
+    }
+    if (legacy && shouldImportLegacy) {
       state = normalizeState(legacy);
       try { localStorage.setItem(LEGACY_MIGRATION_KEY, user.uid); } catch (err) { console.warn(err); }
     } else {
@@ -607,8 +959,14 @@ async function loadUserFarm(user) {
     }
   }
 
+  // Hydrate / migrate photos from IndexedDB before stripping them out of localStorage
+  await PhotoStore.loadAllForUser(user.uid, state.plots);
   applyTheme();
   saveLocal();
+  updateOnlineStatusUI();
+  resetPlotSessionCaches(true);
+  const initialPlot = getP();
+  mapMode = (initialPlot && (isPlotPinned(initialPlot) || (initialPlot.boundaryPoints && initialPlot.boundaryPoints.length >= 3))) ? 'view' : 'pin';
   document.getElementById('signedInEmail').textContent = user.displayName ? `${user.displayName} · ${user.email || ''}` : (user.email || 'บัญชีผู้ใช้');
   document.getElementById('authGate').classList.add('hidden');
   document.getElementById('appShell').classList.remove('hidden');
@@ -617,11 +975,12 @@ async function loadUserFarm(user) {
 
   initSelects();
   renderAll();
+  if (state.plots.length) switchTab('dashboard');
   isLoadingState = false;
   cloudReady = cloudReadSucceeded;
   if (cloudReadSucceeded) {
-    if (!loaded) await syncCloud();
-    else setCloudStatus('ซิงก์คลาวด์แล้ว', 'ok');
+    if (!loaded || needsV2Migration) await syncCloud();
+    else setCloudStatus('ซิงก์คลาวด์แล้ว (รายแปลง)', 'ok');
   } else {
     setCloudStatus('คลาวด์ไม่พร้อม · ข้อมูลอยู่ในเครื่อง', 'error');
   }
@@ -654,9 +1013,16 @@ function setupFirebase() {
           showMsg('เปิดระบบแล้ว แต่โหลดข้อมูลบางส่วนไม่สำเร็จ');
         }
       } else {
+        clearTimeout(saveTimer);
         currentUser = null;
         cloudReady = false;
         state = createDefaultState();
+        resetPlotSessionCaches(true);
+        if (mapMarkers) mapMarkers.clearLayers();
+        const pw = document.getElementById('authPassword');
+        const cpw = document.getElementById('authConfirmPassword');
+        if (pw) pw.value = '';
+        if (cpw) cpw.value = '';
         setCloudStatus('ยังไม่ได้เข้าสู่ระบบ');
         document.getElementById('appShell').classList.add('hidden');
         document.getElementById('authGate').classList.remove('hidden');
@@ -713,6 +1079,32 @@ function initSelects() {
   updateNotificationStatusUI();
 }
 
+function syncBottomNavActive(tabName) {
+  document.querySelectorAll('.nav-btn').forEach((b) => {
+    const active = b.dataset.tab === tabName;
+    b.classList.toggle('nav-active', active);
+    b.classList.toggle('text-emerald-700', active);
+    b.classList.toggle('dark:text-emerald-300', active);
+    b.classList.toggle('text-slate-400', !active);
+    b.classList.toggle('dark:text-slate-500', !active);
+  });
+}
+
+function goToMapSection(elementId = null, mode = null, openNdvi = false) {
+  if (mapContentCollapsed) toggleMapVisibility();
+  switchTab('map');
+  if (mode) {
+    setMapToolsCollapsed(false);
+    setMapMode(mode);
+  }
+  if (openNdvi) {
+    setNdviToolsCollapsed(false);
+  }
+  if (elementId) {
+    setTimeout(() => document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 180);
+  }
+}
+
 function switchTab(t) {
   if (!state.plots || !state.plots.length) {
     openAddPlotModal();
@@ -721,29 +1113,19 @@ function switchTab(t) {
   document.querySelectorAll('.tab-pane').forEach((el) => el.classList.remove('active'));
   const target = document.getElementById('tab-' + t);
   if (target) target.classList.add('active');
-
-  document.querySelectorAll('.nav-btn').forEach((b) => {
-    const active = b.dataset.tab === t;
-    b.classList.toggle('nav-active', active);
-    b.classList.toggle('text-emerald-700', active);
-    b.classList.toggle('dark:text-emerald-300', active);
-    b.classList.toggle('text-slate-400', !active);
-    b.classList.toggle('dark:text-slate-500', !active);
-  });
+  syncBottomNavActive(t);
 
   document.documentElement.style.overflowY = 'auto';
   document.body.style.overflowY = 'auto';
   window.scrollTo({ top: 0, behavior: 'auto' });
 
+  if (t !== 'map' && gpsWalkWatchId !== null) {
+    stopGpsWalkBoundary(false);
+  }
   if (t === 'dashboard') {
     refreshWeatherForecast(false);
   }
   if (t === 'map') {
-    const p = getP();
-    // Auto-open toolbar if plot isn't pinned or bounded yet so new users see tools immediately
-    if (p && !isPlotPinned(p) && (!p.boundaryPoints || p.boundaryPoints.length < 3)) {
-      setMapToolsCollapsed(false);
-    }
     if (plotMap) {
       setTimeout(() => {
         plotMap.invalidateSize();
@@ -758,21 +1140,13 @@ function switchTab(t) {
 
 function selectPlot(plotId, targetTab = 'dashboard') {
   state.currPlot = plotId;
-  // Always clean up temporary map drawings & NDVI when changing plots
-  mapMeasurePoints = [];
-  mapMode = 'pin';
-  if (mapDrawLayer) mapDrawLayer.clearLayers();
-  clearNdviLayer(false);
-  mapNeedsFit = true;
-  mapViewAll = false;
-  weatherData = null;
-  weatherRequestedKey = '';
-  satelliteSurfaceData = null;
-  satelliteRequestedKey = '';
+  resetPlotSessionCaches(true);
+  const nextPlot = getP();
+  mapMode = (nextPlot && (isPlotPinned(nextPlot) || (nextPlot.boundaryPoints && nextPlot.boundaryPoints.length >= 3))) ? 'view' : 'pin';
   document.getElementById('plotSelectModal')?.classList.add('hidden');
+  initRiceCalendarControls();
   save();
   if (targetTab) switchTab(targetTab);
-  refreshWeatherForecast(false);
 }
 
 // ============================================================================
@@ -888,8 +1262,103 @@ function operationAdviceCard(op, title, icon, compact = false) {
   return `<div class="rounded-xl border ${cls} ${compact ? 'p-2.5' : 'p-3'}"><div class="flex items-center justify-between gap-2 mb-1"><div class="font-extrabold text-[11px]"><i class="fa-solid ${icon} mr-1.5"></i>${title}</div><span class="rounded-full bg-white/80 dark:bg-black/25 px-2 py-0.5 text-[9px] font-black">${escapeHTML(op?.status || 'ตรวจสอบ')}</span></div><div class="text-[10px] leading-relaxed">${escapeHTML(op?.text || 'ตรวจข้อมูลอากาศและสภาพแปลงจริงก่อนเริ่มงาน')}</div></div>`;
 }
 
+// ============================================================================
+// Configurable Satellite Endpoint & Connection Test
+// ============================================================================
+function satEndpointStorageKey() {
+  return currentUser ? 'smartFarm_satEndpoint_' + currentUser.uid : 'smartFarm_satEndpoint';
+}
+
+function getSatelliteEndpoint() {
+  try {
+    const custom = localStorage.getItem(satEndpointStorageKey());
+    if (custom && /^https?:\/\//i.test(custom.trim())) return custom.trim();
+  } catch {}
+  return satelliteSurfaceConfig.endpoint || '';
+}
+
+function saveSatelliteEndpoint() {
+  const input = document.getElementById('satEndpointInput');
+  const val = (input?.value || '').trim();
+  if (val && !/^https?:\/\//i.test(val)) {
+    return showMsg('URL ต้องขึ้นต้นด้วย https:// หรือ http://');
+  }
+  try {
+    if (val) localStorage.setItem(satEndpointStorageKey(), val);
+    else localStorage.removeItem(satEndpointStorageKey());
+  } catch {}
+  satelliteSurfaceData = null;
+  satelliteRequestedKey = '';
+  ndviSeriesError = '';
+  showMsg(val ? 'บันทึก URL ดาวเทียมแล้ว' : 'ใช้ URL ดาวเทียมค่าเริ่มต้นแล้ว');
+  refreshSatelliteSurfaceData(true);
+}
+
+function resetSatelliteEndpoint() {
+  try { localStorage.removeItem(satEndpointStorageKey()); } catch {}
+  const input = document.getElementById('satEndpointInput');
+  if (input) input.value = satelliteSurfaceConfig.endpoint || '';
+  const box = document.getElementById('satEndpointTestResult');
+  if (box) box.classList.add('hidden');
+  satelliteSurfaceData = null;
+  satelliteRequestedKey = '';
+  showMsg('คืนค่า URL ดาวเทียมเริ่มต้นแล้ว');
+  refreshSatelliteSurfaceData(true);
+}
+
+async function testSatelliteEndpoint() {
+  const input = document.getElementById('satEndpointInput');
+  const url = (input?.value || '').trim() || getSatelliteEndpoint();
+  const box = document.getElementById('satEndpointTestResult');
+  const btn = document.getElementById('satTestBtn');
+  if (!url || !/^https?:\/\//i.test(url)) {
+    return showMsg('กรุณากรอก URL ที่ขึ้นต้นด้วย https:// ก่อนทดสอบ');
+  }
+  if (btn) btn.disabled = true;
+  if (box) {
+    box.className = 'text-[11px] leading-relaxed rounded-xl border px-3 py-2 bg-sky-50 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-200';
+    box.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i>กำลังส่งคำขอทดสอบเชื่อมต่อและตรวจสิทธิ์...';
+    box.classList.remove('hidden');
+  }
+  const t0 = Date.now();
+  try {
+    const token = currentUser ? await currentUser.getIdToken() : null;
+    if (!token) throw new Error('ยังไม่ได้เข้าสู่ระบบ');
+    const loc = weatherCoordinates();
+    const lat = loc.pinned ? loc.lat : 14.3532;
+    const lng = loc.pinned ? loc.lng : 100.5684;
+    const res = await fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ idToken: token, latitude: lat, longitude: lng }),
+    });
+    const ms = Date.now() - t0;
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch {}
+    if (!res.ok) throw new Error(`HTTP ${res.status}${data?.error ? ' (' + data.error + ')' : ''}`);
+    if (data?.error) throw new Error(data.error);
+    const hasNdvi = isValidCoord(data?.ndvi);
+    const isVercel = /\/api\/satellite-surface/i.test(url);
+    if (box) {
+      box.className = 'text-[11px] leading-relaxed rounded-xl border px-3 py-2 bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200';
+      box.innerHTML = `<div class="font-extrabold"><i class="fa-solid fa-circle-check mr-1"></i>เชื่อมต่อสำเร็จ (${ms} ms)</div><div class="mt-0.5">NDVI ตัวอย่าง: <b>${hasNdvi ? fmtNum(data.ndvi, 2) : '—'}</b> · แหล่งภาพ: ${escapeHTML(data?.source || 'ไม่ระบุ')}${data?.observedAt ? ' · วันที่ ' + escapeHTML(data.observedAt) : ''}</div><div class="text-[10px] opacity-85 mt-0.5">${isVercel ? 'ตรวจพบเส้นทาง Vercel API (รองรับแผนที่ NDVI และกราฟย้อนหลังเต็มรูปแบบ)' : 'เชื่อมต่อจุดดึงค่า NDVI ผิวดินได้ปกติ (หากต้องการกราฟย้อนหลังหลายวัน ให้ Deploy ไฟล์ api/satellite-surface.js บน Vercel)'}</div>`;
+    }
+  } catch (err) {
+    const ms = Date.now() - t0;
+    if (box) {
+      box.className = 'text-[11px] leading-relaxed rounded-xl border px-3 py-2 bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200';
+      box.innerHTML = `<div class="font-extrabold"><i class="fa-solid fa-circle-xmark mr-1"></i>เชื่อมต่อไม่สำเร็จ (${ms} ms)</div><div class="mt-0.5">${escapeHTML(err?.message || 'ไม่สามารถติดต่อเซิร์ฟเวอร์ได้')} · ตรวจสอบ CORS / ALLOWED_ORIGIN หรือการ Deploy</div>`;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function renderSatelliteSurfaceData() {
   const loc = weatherCoordinates();
+  const satEndpoint = getSatelliteEndpoint();
   const badge = document.getElementById('satelliteSurfaceBadge');
   const note = document.getElementById('satelliteSurfaceNote');
   const ndvi = document.getElementById('satelliteNdvi');
@@ -901,10 +1370,10 @@ function renderSatelliteSurfaceData() {
     set(ndvi, '—'); set(lst, '—'); set(soil, '—');
     if (badge) { badge.textContent = 'รอพิกัดแปลง'; badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'; }
     if (note) note.textContent = 'ปักหมุดแปลงหรือตีขอบแปลงก่อน เพื่อให้ข้อมูลดาวเทียมตรงกับพื้นที่เพาะปลูก';
-  } else if (!satelliteSurfaceConfig.endpoint) {
+  } else if (!satEndpoint) {
     set(ndvi, '—'); set(lst, '—'); set(soil, '—');
     if (badge) { badge.textContent = 'ต้องเชื่อม backend'; badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'; }
-    if (note) note.textContent = 'เตรียมจุดเชื่อม Sentinel-2 / Landsat แล้ว: ตั้งค่า satelliteSurfaceConfig.endpoint เป็น backend ที่อนุญาตแล้วเท่านั้น';
+    if (note) note.textContent = 'ยังไม่ได้ตั้งค่า URL ดาวเทียม: สามารถกำหนดได้ที่แท็บตั้งค่า > เชื่อมต่อระบบดาวเทียม';
   } else if (!satelliteSurfaceData) {
     set(ndvi, '—'); set(lst, '—'); set(soil, '—');
     if (badge) { badge.textContent = satelliteFetchBusy ? 'กำลังโหลด...' : 'ยังไม่มีข้อมูล'; badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'; }
@@ -985,7 +1454,8 @@ function renderFarmForecast() {
 
 async function refreshSatelliteSurfaceData(force = false) {
   const loc = weatherCoordinates();
-  if (!loc.pinned || !satelliteSurfaceConfig.endpoint) {
+  const satEndpoint = getSatelliteEndpoint();
+  if (!loc.pinned || !satEndpoint) {
     satelliteSurfaceData = null;
     satelliteRequestedKey = '';
     satelliteFetchBusy = false;
@@ -1007,7 +1477,7 @@ async function refreshSatelliteSurfaceData(force = false) {
   try {
     const token = currentUser ? await currentUser.getIdToken() : null;
     if (!token) throw new Error('Not signed in');
-    const res = await fetch(satelliteSurfaceConfig.endpoint, {
+    const res = await fetch(satEndpoint, {
       method: 'POST',
       cache: 'no-store',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -1032,6 +1502,12 @@ async function refreshSatelliteSurfaceData(force = false) {
     satelliteFetchBusy = false;
     renderSatelliteSurfaceData();
     renderFarmForecast();
+    const now = weatherCoordinates();
+    const nowKey = now.pinned ? `${now.lat.toFixed(4)},${now.lng.toFixed(4)}` : '';
+    if (nowKey !== satelliteRequestedKey && now.pinned) {
+      satelliteRequestedKey = '';
+      refreshSatelliteSurfaceData(false);
+    }
   }
 }
 
@@ -1060,10 +1536,11 @@ function renderHourlyForecast() {
     return Number.isFinite(n) ? n : null;
   };
   const items = [];
+  const targetHours = new Set([6, 9, 12, 15, 18, 21]);
   h.time.forEach((t, i) => {
     if (t.slice(0, 10) !== today) return;
     const hr = Number(t.slice(11, 13));
-    if (hr < 6 || hr > 22 || hr % 2) return;
+    if (!targetHours.has(hr)) return;
     items.push({
       hr,
       temp: num(h.temperature_2m, i),
@@ -1075,36 +1552,44 @@ function renderHourlyForecast() {
     });
   });
   if (!items.length) {
-    box.innerHTML = '<div class="text-xs text-slate-500 py-3 px-1">ไม่มีข้อมูลรายชั่วโมงของวันนี้</div>';
+    box.innerHTML = '<div class="text-xs text-slate-500 py-2 px-1 col-span-6">ไม่มีข้อมูลรายชั่วโมงของวันนี้</div>';
     setBadge('ไม่มีข้อมูล', 'bg-slate-100 text-slate-600');
     return;
   }
-  const period = (hr) => hr < 12 ? 'เช้า' : hr < 16 ? 'บ่าย' : hr < 19 ? 'เย็น' : 'ค่ำ';
   items.forEach((it) => { it.dry = it.prob !== null && it.prob < 30 && (it.rain === null || it.rain < 0.3); });
   box.innerHTML = items.map((it) => {
     const info = weatherCodeInfo(it.code);
     let icon = info.icon;
     let tone = info.tone;
-    if (it.hr >= 18 && [0, 1, 2].includes(it.code)) { icon = 'fa-moon'; tone = 'text-slate-500'; }
-    const isNow = nowHr >= 0 && nowHr >= it.hr && nowHr < it.hr + 2;
-    return `<div class="hour-card ${it.dry ? 'dry' : ''} ${isNow ? 'now' : ''}"><div class="text-[11px] font-black">${String(it.hr).padStart(2, '0')}:00</div><div class="text-[9px] text-slate-500 dark:text-slate-400">${period(it.hr)}${isNow ? ' · ตอนนี้' : ''}</div><i class="fa-solid ${icon} ${tone} text-xl my-1.5"></i><div class="text-sm font-black">${it.temp === null ? '—' : Math.round(it.temp) + '°'}</div><div class="text-[10px] font-bold text-sky-600 dark:text-sky-400 mt-1"><i class="fa-solid fa-cloud-rain mr-0.5"></i>${it.prob === null ? '—' : fmtNum(it.prob) + '%'}</div><div class="text-[9px] text-slate-500">${it.rain === null ? '—' : fmtNum(it.rain, 1)} มม.</div><div class="text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-1"><i class="fa-solid fa-sun mr-0.5"></i>${it.sun === null ? '—' : fmtNum(it.sun)}</div><div class="text-[8px] text-slate-400">W/m²</div><div class="text-[9px] text-slate-500 mt-1"><i class="fa-solid fa-wind mr-0.5"></i>${it.wind === null ? '—' : fmtNum(it.wind)} กม./ชม.</div></div>`;
+    if (it.hr >= 18 && [0, 1, 2].includes(it.code)) { icon = 'fa-moon'; tone = 'text-indigo-400'; }
+    const isNow = nowHr >= 0 && nowHr >= it.hr && nowHr < it.hr + 3;
+    const rainPillCls = it.dry
+      ? 'bg-emerald-100/90 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+      : 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300';
+    const tipText = `${String(it.hr).padStart(2, '0')}:00 น. · ${info.label} · ฝน ${it.rain === null ? '—' : fmtNum(it.rain, 1)} มม. · ลม ${it.wind === null ? '—' : fmtNum(it.wind)} กม./ชม. · แดด ${it.sun === null ? '—' : fmtNum(it.sun)} W/m²`;
+    return `<div class="hour-card ${it.dry ? 'dry' : ''} ${isNow ? 'now' : ''}" title="${escapeHTML(tipText)}">
+      <div class="text-[10px] font-extrabold leading-none ${isNow ? 'text-amber-600 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}">${isNow ? 'ตอนนี้' : String(it.hr).padStart(2, '0') + ':00'}</div>
+      <i class="fa-solid ${icon} ${tone} text-base my-1"></i>
+      <div class="text-xs font-black leading-none">${it.temp === null ? '—' : Math.round(it.temp) + '°'}</div>
+      <span class="hour-rain-pill ${rainPillCls} mt-0.5"><i class="fa-solid fa-droplet text-[7px]"></i>${it.prob === null ? '—' : fmtNum(it.prob) + '%'}</span>
+    </div>`;
   }).join('');
 
   const groups = [];
   let cur = null;
   items.forEach((it) => {
     if (it.dry) {
-      if (cur && cur.end === it.hr) cur.end = it.hr + 2;
-      else { cur = { start: it.hr, end: it.hr + 2 }; groups.push(cur); }
+      if (cur && cur.end === it.hr) cur.end = it.hr + 3;
+      else { cur = { start: it.hr, end: it.hr + 3 }; groups.push(cur); }
     }
   });
-  const pad = (n) => String(n).padStart(2, '0') + ':00';
+  const pad = (n) => String(Math.min(24, n)).padStart(2, '0') + ':00';
   if (groups.length) {
     setBadge('มีช่วงปลอดฝน', 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200');
-    if (note) note.textContent = 'ช่วงที่แนวโน้มปลอดฝน (โอกาสฝน < 30%): ' + groups.map((g) => pad(g.start) + '–' + pad(g.end)).join(', ') + ' · ต้องตรวจลม สภาพจริง และฉลากสารก่อนพ่น/ใส่ปุ๋ย';
+    if (note) note.textContent = 'ปลอดฝน (<30%): ' + groups.map((g) => pad(g.start) + '–' + pad(g.end) + ' น.').join(', ') + ' · ตรวจลมจริงก่อนพ่นยา/หว่านปุ๋ย';
   } else {
-    setBadge('ระวังฝน', 'bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-200');
-    if (note) note.textContent = 'วันนี้ยังไม่พบช่วงที่ปลอดฝนชัดเจน (โอกาสฝน < 30%) ควรเลื่อนงานพ่นยา/ใส่ปุ๋ยหากเสี่ยงชะล้าง และตรวจสภาพจริงก่อนทำงาน';
+    setBadge('ระวังฝนทั้งวัน', 'bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-200');
+    if (note) note.textContent = 'โอกาสฝนสูงตลอดวัน ควรเลี่ยงพ่นสารที่เสี่ยงถูกชะล้างและตรวจสภาพจริงก่อนทำงาน';
   }
 }
 
@@ -1144,6 +1629,8 @@ function updateWeatherSummary() {
 
   renderFarmForecast();
   renderHourlyForecast();
+  renderBlastRiskIndicator();
+  renderSeasonWeather();
 
   if (!loc.pinned) {
     if (hero) hero.className = 'weather-hub-hero sky-unpinned p-5';
@@ -1292,7 +1779,7 @@ async function refreshWeatherForecast(force = false) {
     url.searchParams.set('latitude', String(loc.lat));
     url.searchParams.set('longitude', String(loc.lng));
     url.searchParams.set('current', 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,shortwave_radiation');
-    url.searchParams.set('hourly', 'temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,shortwave_radiation');
+    url.searchParams.set('hourly', 'temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,shortwave_radiation');
     url.searchParams.set('daily', 'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,shortwave_radiation_sum,sunrise,sunset');
     url.searchParams.set('timezone', 'Asia/Bangkok');
     url.searchParams.set('forecast_days', '7');
@@ -1326,6 +1813,7 @@ async function refreshWeatherForecast(force = false) {
   } finally {
     weatherFetchBusy = false;
     refreshSatelliteSurfaceData(false);
+    refreshSeasonWeather(false);
     const now = weatherCoordinates();
     const nowKey = now.pinned ? `${now.lat.toFixed(4)},${now.lng.toFixed(4)}` : '';
     if (nowKey !== weatherRequestedKey && now.pinned) {
@@ -1412,58 +1900,80 @@ function addReferenceInfo() {
 
 function buildPlotStages(p) {
   const v = RICE_V[p.variety] || { name: 'ไม่ระบุ', days: 120 };
+  const D = Number(v.days) || 120;
   const rai = totalRai(p);
   const fert = getFertilizerPlan(p, rai);
-  const topdressDay = Math.max(35, v.days - 55);
+  const isClay = p.soilType === 'clay';
+
+  // Official Rice Department (กรมการข้าว) biological phase milestones:
+  // - Flowering / Heading (ออกดอก) occurs ~28–30 days before harvest
+  // - Panicle Initiation (กำเนิดช่อดอก) occurs ~25–30 days before flowering (~55–60 days before harvest)
+  // - Pre-harvest drainage (ระบายน้ำก่อนเกี่ยว): 7–10 days before harvest (10–14 days for clay soils)
+  const headingDay = Math.max(65, D - 30);
+  const piStart = Math.max(38, D - 60);
+  const tillerEnd = piStart - 1;
+  const tillerSpan = Math.max(6, tillerEnd - 31);
+  const tillerCheckDay = 31 + Math.round(tillerSpan * 0.12);
+  const tillerScoutDay = Math.max(tillerCheckDay + 2, 31 + Math.round(tillerSpan * 0.45));
+  const tillerLccDay = Math.max(tillerScoutDay + 2, Math.min(tillerEnd, 31 + Math.round(tillerSpan * 0.8)));
+
+  const piFertDay = Math.min(headingDay - 8, piStart + 3);
+  const bootCareDay = Math.max(piFertDay + 4, Math.round((piFertDay + headingDay) / 2));
+  const drainDay = Math.max(headingDay + 12, D - (isClay ? 12 : 10));
+
+  const seedLo = Math.ceil(rai * 15);
+  const seedHi = Math.ceil(rai * 20);
+  const seedText = rai > 0
+    ? `รวม ${seedLo.toLocaleString('th-TH')}–${seedHi.toLocaleString('th-TH')} กก.`
+    : '15–20 กก./ไร่';
+
   return [
     {
-      id: 's-1', start: -15, end: 0, title: 'เตรียมแปลงก่อนหว่าน (-15 ถึง 0 วัน)',
+      id: 's-1', start: -14, end: 0, title: '1. เตรียมแปลงและหว่าน (-14 ถึง 0 วัน)',
       tasks: [
-        { i: 's-1_0', d: -14, t: 'ไถดะพลิกดิน ตาก 7-10 วัน', info: 'เตรียมดินและจัดการวัชพืชก่อนปลูกตามสภาพแปลง' },
-        { i: 's-1_1', d: -3, t: 'ไถแปร/ปรับระดับแปลง', info: 'ตรวจคันนาและทางระบายน้ำ เพื่อให้ควบคุมน้ำได้ทั่วแปลง' },
-        { i: 's-1_2', d: 0, t: `หว่านเมล็ดพันธุ์ <span class="text-emerald-600 dark:text-emerald-400 font-bold ml-1">รวม ${Math.ceil(rai * 25)} กก.</span> <span class="text-[10px] text-slate-400 font-normal">(ตัวอย่าง 25 กก./ไร่ ปรับตามวิธีปลูก)</span>`, info: 'อัตราเมล็ดเป็นตัวอย่าง ต้องปรับตามพันธุ์ วิธีปลูก และคำแนะนำเมล็ดพันธุ์' },
+        { i: 's-1_0', d: -14, t: 'ไถดะพลิกดินและตากดิน 7–14 วัน', info: 'ช่วยย่อยสลายตอซัง ลดเมล็ดวัชพืชและเชื้อโรคสะสมในดิน (ปรับระยะตามสภาพฝนและเครื่องจักร)' },
+        { i: 's-1_1', d: -3, t: 'ไถแปร คราดทำเทือก และปรับระดับแปลง', info: 'ปรับพื้นนาให้สม่ำเสมอ ตรวจคันนาและทางน้ำเข้า-ออก เพื่อให้คุมระดับน้ำได้ทั่วแปลง' },
+        { i: 's-1_2', d: 0, t: `หว่านเมล็ดพันธุ์ <span class="text-emerald-600 dark:text-emerald-400 font-bold ml-1">${seedText}</span> <span class="text-[10px] text-slate-400 font-normal">(กรมการข้าว: นาหว่านน้ำตม 15–20 กก./ไร่)</span>`, info: 'กรมการข้าวแนะนำอัตราเมล็ดพันธุ์นาหว่านน้ำตมประมาณ 15–20 กก./ไร่ เพื่อไม่ให้ต้นข้าวแน่นเกินไป ลดการแย่งอาหารและลดความเสี่ยงโรคไหม้/เพลี้ยกระโดด' },
       ],
     },
     {
-      id: 's0', start: 1, end: 12, title: 'คุมวัชพืชก่อนงอกและตรวจการตั้งตัว (1–12 วัน)',
+      id: 's0', start: 1, end: 12, title: '2. ระยะงอกและคุมวัชพืชก่อนงอก (1–12 วัน)',
       tasks: [
-        { i: 's0_0', d: 2, t: 'ตรวจการงอกและความชื้นหลังหว่าน', info: 'สำรวจต้นข้าวและวัชพืชก่อนเลือกสารใด ๆ' },
-        { i: 's0_preherb', d: 4, t: 'พิจารณายาคุมวัชพืชก่อนงอก (ไม่ใช้ทุกแปลง)', info: 'ตัวอย่างสารที่ใช้ในนาข้าวบางระบบ ได้แก่ บิวทาคลอร์ เพรททิลาคลอร์ หรืออ๊อกซาไดอะซอน ต้องเลือกเฉพาะผลิตภัณฑ์ที่ขึ้นทะเบียนกับข้าวและตรงฉลาก หากเลยระยะที่กำหนดให้ข้าม' },
-        { i: 's0_2', d: 10, t: 'ตรวจผลการคุมหญ้า', info: 'ดูชนิดและจำนวนวัชพืชที่เหลือ หากข้าวเครียดหรือมีน้ำไม่เหมาะสม ให้ปรึกษาเจ้าหน้าที่ก่อนใช้สารเพิ่ม' },
+        { i: 's0_0', d: 2, t: 'ตรวจการงอกและความชื้นผิวดินหลังหว่าน', info: 'รักษาผิวดินให้ชื้นหมาด ไม่ขังน้ำลึกช่วงกล้าเพิ่งงอกเพื่อป้องกันรากเน่าและหอยเชอรี่' },
+        { i: 's0_preherb', d: 4, t: 'พิจารณายาคุมวัชพืชก่อนงอก (ช่วง 0–4 วันหลังหว่าน)', info: 'ใช้เฉพาะแปลงที่จำเป็นตามคำแนะนำกรมการข้าว (เช่น บิวทาคลอร์ หรือ เพรททิลาคลอร์ ที่ขึ้นทะเบียนกับข้าว) พ่นขณะดินชื้นและปฏิบัติตามฉลากเคร่งครัด หากเลย 4 วันให้ข้ามไปช่วงหลังงอก' },
+        { i: 's0_2', d: 10, t: 'ตรวจการตั้งตัวของต้นกล้าและวัชพืชระยะแรก', info: 'ตรวจจุดที่ข้าวไม่งอกหรือมีหอยเชอรี่/หนูทำลาย และสังเกตชนิดวัชพืช (ใบแคบ/ใบกว้าง/กก)' },
       ],
     },
     {
-      id: 's1', start: 13, end: 39, title: 'ต้นกล้า จัดการวัชพืช และปุ๋ยครั้งที่ 1',
+      id: 's1', start: 13, end: 30, title: '3. ต้นกล้า กำจัดวัชพืช และปุ๋ยครั้งที่ 1 (13–30 วัน)',
       tasks: [
-        { i: 's1_0', d: 16, t: 'ตรวจระดับน้ำและความชื้นในแปลง', info: 'ปรับระดับน้ำตามระบบปลูก หลีกเลี่ยงน้ำไหลออกที่อาจพาวัชพืชหรือสารไปยังพื้นที่ข้างเคียง' },
-        { i: 's1_postherb', d: 20, t: 'สำรวจวัชพืชหลังงอกและเลือกวิธีจัดการ', info: 'ระบุชนิดวัชพืช (ใบแคบ/ใบกว้าง/กก) ก่อนเลือกสาร ใช้เฉพาะผลิตภัณฑ์ที่ขึ้นทะเบียนกับข้าวและตรงฉลาก ระวัง 2,4-D/MCPA หากใช้ผิดช่วงอาจกระทบต้นข้าว' },
-        { i: 'fert_base', d: 30, t: 'ปุ๋ยครั้งที่ 1: ปุ๋ยรองพื้นหลังข้าวงอก', info: `พันธุ์ที่กรอก: ${v.name} (${fert.sLabel})\nชนิดดิน: ${fert.soilLabel}\n${fert.baseInfo}\nเวลา: หลังข้าวงอกราว 20–30 วัน\n${addReferenceInfo()}\nเลือกสูตรใดสูตรหนึ่งต่อรอบ ไม่ใส่ทุกสูตรรวมกัน` },
+        { i: 's1_0', d: 14, t: 'เริ่มรักษาน้ำตื้น 2–3 ซม. และสำรวจวัชพืชหลังงอก', info: 'เมื่อต้นกล้าแข็งแรง เริ่มขังน้ำตื้นช่วยกดวัชพืช พร้อมแยกชนิดวัชพืชขณะมีใบจริง 2–4 ใบ' },
+        { i: 's1_postherb', d: 18, t: 'จัดการวัชพืชหลังงอก (ช่วง 10–20 วันหลังหว่าน)', info: 'เลือกวิธีถอนหรือใช้สารหลังงอกเฉพาะที่ขึ้นทะเบียนกับข้าวและตรงชนิดวัชพืช/อายุข้าวบนฉลากเท่านั้น ไม่พ่นซ้ำหากวัชพืชไม่หนาแน่น' },
+        { i: 'fert_base', d: 25, t: 'ใส่ปุ๋ยครั้งที่ 1 (ช่วง 20–30 วันหลังข้าวงอก)', info: `พันธุ์: ${v.name} (${fert.sLabel})\nชนิดดิน: ${fert.soilLabel}\n${fert.baseInfo}\nช่วงเวลาตามกรมการข้าว: 20–30 วันหลังข้าวงอก (เลือกสูตรเดียวตามชนิดดิน/ผลตรวจดิน และคุมไม่ให้น้ำไหลออกจากแปลง)\n${addReferenceInfo()}` },
       ],
     },
     {
-      id: 's2', start: 25, end: 50, title: 'ระยะแตกกอ ตรวจปุ๋ย ฮอร์โมน และโรค',
+      id: 's2', start: 31, end: tillerEnd, title: `4. ระยะแตกกอ เทียบสีใบ และตรวจโรค/แมลง (31–${tillerEnd} วัน)`,
       tasks: [
-        { i: 's2_0', d: 30, t: 'ตรวจระดับน้ำและการแตกกอ', info: 'สังเกตสีใบ จำนวนหน่อ วัชพืชและความสม่ำเสมอของแปลงก่อนตัดสินใจเพิ่มธาตุอาหาร' },
-        { i: 'fert_tiller', d: 40, t: 'ประเมินปุ๋ยยูเรียรอบแตกกอ (ใช้แผ่นเทียบสีใบ LCC)', info: `${fert.tillerInfo}\nหากใบเขียวเข้ม แตกกอดี หรือเพิ่งใส่ไนโตรเจนไปแล้ว ไม่ต้องใส่ซ้ำตามปฏิทิน` },
-        { i: 's2_hormone', d: 32, t: 'ฮอร์โมน/สารเสริมทางใบ (ทางเลือก ไม่จำเป็นต้องใช้)', info: 'หากต้องการใช้ เลือกผลิตภัณฑ์ที่ฉลากระบุใช้กับข้าวได้ เป็นเพียงสารเสริม ไม่ทดแทนปุ๋ยหลัก ห้ามผสมกับยาฆ่าหญ้าถ้าฉลากไม่รองรับ' },
-        { i: 's2_disease', d: 35, t: 'สำรวจโรคไหม้และแมลงทุก 5–7 วัน', info: 'ตรวจใบและโคนกอ แผลโรคไหม้คล้ายรูปตา/กระสวย ระวังแปลงปลูกแน่นและใส่ไนโตรเจนสูง หากสงสัยให้ยืนยันโรคก่อนใช้สาร ไม่พ่นป้องกันเป็นกิจวัตร' },
+        { i: 's2_0', d: tillerCheckDay, t: 'ตรวจระดับน้ำและการแตกกอ (3–5 ซม. หรือเปียกสลับแห้ง)', info: 'ช่วงแตกกอรักษาน้ำตื้น 3–5 ซม. หรือทำเปียกสลับแห้งในแปลงที่คุมน้ำได้เพื่อกระตุ้นรากแข็งแรงและลดก๊าซมีเทน' },
+        { i: 's2_disease', d: tillerScoutDay, t: 'สำรวจโรคไหม้และแมลงศัตรูข้าวทุก 5–7 วัน', info: 'แหวกกอตรวจโคนต้นหาเพลี้ยกระโดดสีน้ำตาล หนอนกอ และแผลรูปตาของโรคไหม้ หากพบให้บันทึกในสมุดสำรวจโรค/แมลง ไม่พ่นสารป้องกันเป็นกิจวัตร' },
+        { i: 'fert_tiller', d: tillerLccDay, t: 'เทียบสีใบข้าว (Digital LCC) ประเมินไนโตรเจนรอบแตกกอ', info: `${fert.tillerInfo}\nใช้แผ่นเทียบสีใบ LCC ในแท็บ “น้ำ/ปุ๋ย”: หากใบเขียวระดับ 4–5 ให้งดใส่ยูเรียเพิ่มเพื่อประหยัดต้นทุนและลดโรคไหม้` },
       ],
     },
     {
-      id: 's3', start: 40, end: v.days, title: 'กำเนิดช่อดอก ตั้งท้อง และรับรวง',
+      id: 's3', start: piStart, end: headingDay - 1, title: `5. กำเนิดช่อดอก ตั้งท้อง และปุ๋ยครั้งที่ 2 (${piStart}–${headingDay - 1} วัน)`,
       tasks: [
-        { i: 's3_0', d: Math.max(40, topdressDay - 10), t: 'ตรวจระยะกำเนิดช่อดอก/ตั้งท้อง', info: 'ดูระยะจริงของต้นข้าว ระยะนี้สำคัญกว่าวันที่คำนวณ โดยเฉพาะพันธุ์ไวต่อช่วงแสง' },
-        { i: 'fert_urea_pi', d: topdressDay, t: 'ปุ๋ยยูเรียรอบกำเนิดช่อดอก — ประมาณก่อนออกดอก 25–30 วัน', info: `พันธุ์ที่กรอก: ${v.name} (${fert.sLabel})\n${fert.ureaInfo}\n${fert.seasonUreaInfo}\n${addReferenceInfo()}\nใส่เมื่อข้าวต้องการเท่านั้น ห้ามใส่ซ้ำหากเพิ่งใส่ไนโตรเจนหรือใบเขียวเข้ม` },
-        { i: 's3_hormone', d: Math.max(40, topdressDay - 5), t: 'ตรวจความจำเป็นก่อนใช้ฮอร์โมนหรือสารเสริม', info: 'ไม่แนะนำให้พ่นฮอร์โมนเป็นกิจวัตรในระยะตั้งท้อง/ออกรวง เน้นน้ำและธาตุอาหารตามความจำเป็น' },
-        { i: 's3_2', d: Math.max(45, topdressDay), t: 'ตรวจโรคใบ/คอรวงและแมลง', info: 'สำรวจแปลงต่อเนื่อง หากมีอาการโรคให้ระบุสาเหตุและปรึกษาเจ้าหน้าที่ ยึดระยะเว้นก่อนเก็บเกี่ยวบนฉลาก' },
-        { i: 's3_water', d: Math.max(45, v.days - 15), t: 'จัดการน้ำก่อนเก็บเกี่ยว', info: 'ระบายน้ำตามสภาพดิน ฝน และกำหนดเก็บเกี่ยว ไม่ปล่อยให้น้ำไหลปนสารหรือปุ๋ยลงแหล่งน้ำ' },
+        { i: 's3_0', d: piStart, t: 'ตรวจระยะกำเนิดช่อดอก (25–30 วันก่อนออกดอก)', info: 'ลองผ่าลำต้นหลักตรวจหาจุดกำเนิดช่อดอกสีขาวขนาดเล็ก (1–2 มม.) เหนือข้อบนสุด เพื่อยืนยันระยะจริงก่อนหว่านปุ๋ยรับรวง (สำคัญมากโดยเฉพาะพันธุ์ไวต่อช่วงแสง)' },
+        { i: 'fert_urea_pi', d: piFertDay, t: 'ใส่ปุ๋ยครั้งที่ 2 (ปุ๋ยแต่งหน้ารับรวง/กำเนิดช่อดอก)', info: `พันธุ์: ${v.name} (${fert.sLabel})\n${fert.seasonUreaInfo}\nกรมการข้าวแนะนำใส่ที่ระยะกำเนิดช่อดอก (25–30 วันก่อนออกดอก) ควรเทียบสีใบ LCC ก่อนใส่ หากใบเขียวเข้มจัดหรือพบโรคไหม้ให้ลดหรืองดยูเรีย\n${addReferenceInfo()}` },
+        { i: 's3_2', d: bootCareDay, t: 'รักษาน้ำขัง 3–5 ซม. ช่วงตั้งท้อง & ตรวจโรคใบ/คอรวง', info: 'ระยะตั้งท้องถึงออกดอกเป็นช่วงวิกฤต ห้ามให้แปลงขาดน้ำ และเฝ้าระวังโรคไหม้คอรวง/หนอนกอ โดยยึดระยะปลอดภัยก่อนเก็บเกี่ยว (PHI) บนฉลากเสมอ' },
       ],
     },
     {
-      id: 's4', start: Math.max(60, v.days - 25), end: v.days + 5, title: `สุกแก่และเก็บเกี่ยว (ประมาณ ${Math.max(60, v.days - 25)}–${v.days} วัน)`,
+      id: 's4', start: headingDay, end: D + 5, title: `6. ออกดอก สุกแก่ และเก็บเกี่ยว (${headingDay}–${D} วัน)`,
       tasks: [
-        { i: 's4_0', d: Math.max(60, v.days - 15), t: 'วางแผนระบายน้ำก่อนเก็บเกี่ยว', info: 'ประเมินความสุกแก่และความชื้นจริงของเมล็ด วันตามพันธุ์เป็นเพียงค่าโดยประมาณ' },
-        { i: 's4_1', d: v.days, t: 'ประเมินความสุกแก่และเก็บเกี่ยวผลผลิต', info: 'ตรวจรวง ความสุกแก่ ความชื้น และนัดรถเกี่ยวตามสภาพแปลง' },
+        { i: 's4_heading', d: headingDay, t: 'ระยะออกดอก–ผสมเกสรและระยะน้ำนม (ประมาณ 30 วันก่อนเกี่ยว)', info: 'รักษาระดับน้ำขัง 3–5 ซม. หลีกเลี่ยงการพ่นสารช่วงดอกข้าวบาน (07:00–12:00 น.) และเฝ้าระวังแมลงสิงในช่วงข้าวเป็นน้ำนม' },
+        { i: 's4_0', d: drainDay, t: `ระบายน้ำออกจากแปลงก่อนเก็บเกี่ยว (${D - drainDay} วันก่อนเกี่ยว)`, info: `กรมการข้าวแนะนำระบายน้ำออกก่อนเก็บเกี่ยว 7–10 วัน (หรือ 10–14 วันสำหรับดินเหนียวที่แห้งช้า) เพื่อให้เมล็ดสุกแก่สม่ำเสมอและพื้นนาดินแน่นพอรับรถเกี่ยวนวดได้` },
+        { i: 's4_1', d: D, t: `เก็บเกี่ยวผลผลิต (28–30 วันหลังออกดอก · รวม ~${D} วัน)`, info: 'เก็บเกี่ยวเมื่อเมล็ดในรวงเปลี่ยนเป็นสีเหลืองทองประมาณ 80–85% ตรวจยืนยันว่าพ้นระยะปลอดภัยยา (PHI) ทุกรายการแล้ว และตรวจสอบความชื้นก่อนจำหน่าย' },
       ],
     },
   ];
@@ -1492,9 +2002,10 @@ function renderDashboard() {
         : '<i class="fa-solid fa-location-crosshairs mr-1"></i>ยังไม่ปักหมุด';
   }
 
-  const sow = new Date(p.sowDate + 'T00:00:00');
+  const sow = new Date((isValidISODate(p.sowDate) ? p.sowDate : dateISO()) + 'T00:00:00');
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const todayISO = dateISO(today);
   const age = Math.floor((today - sow) / 86400000);
   const valid = Math.max(0, age);
   const pct = Math.min(100, (valid / v.days) * 100);
@@ -1507,6 +2018,27 @@ function renderDashboard() {
   document.getElementById('autoModeLabel').innerText = p.autoMode ? 'โหมดออโต้' : 'กำหนดวันเอง';
 
   const stages = buildPlotStages(p);
+
+  const photoNoteEl = document.getElementById('checklistPhotoNote');
+  if (photoNoteEl) {
+    const isSensitive = RICE_SENSITIVITY[p.variety] === 'sensitive';
+    if (isSensitive) {
+      photoNoteEl.innerHTML = `<i class="fa-solid fa-sun mr-1.5 text-sky-600"></i><b>พันธุ์ไวต่อช่วงแสง (${escapeHTML(v.name)}):</b> วันออกดอกและเก็บเกี่ยวจริงขึ้นกับช่วงแสงของฤดูนาปี (เช่น พ.ย.) แผนด้านล่างเป็นกรอบอ้างอิงตามอายุ ~${v.days} วัน สามารถสลับเป็น <b>“กำหนดวันเอง”</b> เพื่อปรับวันที่ตามระยะจริงในแปลงได้`;
+      photoNoteEl.classList.remove('hidden');
+    } else {
+      photoNoteEl.classList.add('hidden');
+    }
+  }
+
+  // Auto-open current due stage(s) once when first viewing a plot
+  if (stagesInitializedForPlot !== p.id) {
+    stagesInitializedForPlot = p.id;
+    openStages.clear();
+    stages.forEach((s) => {
+      if (age >= s.start && age <= s.end) openStages.add(s.id);
+    });
+    if (!openStages.size && stages.length) openStages.add(stages[0].id);
+  }
 
   let html = '';
   let next = null;
@@ -1532,12 +2064,13 @@ function renderDashboard() {
       const checked = !!p.tasks[t.i];
       if (checked) doneTasks++;
       let d = addD(p.sowDate, t.d);
-      if (!p.autoMode && p.customDates[t.i]) d = new Date(p.customDates[t.i] + 'T00:00:00');
+      if (!p.autoMode && isValidISODate(p.customDates?.[t.i])) d = new Date(p.customDates[t.i] + 'T12:00:00');
       const iso = dateISO(d);
-      if (!checked && !next) next = { title: t.t.replace(/<[^>]*>/g, ''), date: d, late: d < today, today: d.getTime() === today.getTime() };
+      if (!checked && !next) next = { title: t.t.replace(/<[^>]*>/g, ''), date: d, late: iso < todayISO, today: iso === todayISO };
+      const dayTag = t.d < 0 ? `ก่อนหว่าน ${Math.abs(t.d)} วัน` : t.d === 0 ? 'วันหว่าน (Day 0)' : `อายุ ${t.d} วัน`;
       const dateUI = p.autoMode
-        ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold mr-1 mb-1 ${due ? 'text-amber-800 bg-amber-100 dark:bg-amber-900/40 dark:text-amber-200' : 'text-slate-500 bg-slate-100 dark:bg-slate-700 dark:text-slate-300'}"><i class="fa-regular fa-calendar mr-1"></i>${fmtD(d)}</span>`
-        : `<input type="date" onchange="setCustomDate(event,'${t.i}')" value="${iso}" class="text-[10px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md px-1.5 py-0.5 mr-1 mb-1">`;
+        ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold mr-1 mb-1 ${due ? 'text-amber-800 bg-amber-100 dark:bg-amber-900/40 dark:text-amber-200' : 'text-slate-500 bg-slate-100 dark:bg-slate-700 dark:text-slate-300'}"><i class="fa-regular fa-calendar mr-1"></i>${fmtD(d)} · ${dayTag}</span>`
+        : `<span class="inline-flex items-center gap-1.5 mr-1 mb-1"><input type="date" onchange="setCustomDate(event,'${t.i}')" value="${iso}" class="text-[10px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-md px-1.5 py-0.5"><span class="text-[10px] font-semibold text-slate-400">${dayTag}</span></span>`;
       tasks += `<div class="flex items-start gap-3 p-3 hover:bg-slate-50/70 dark:hover:bg-slate-700/20 rounded-xl transition"><input type="checkbox" ${checked ? 'checked' : ''} onchange="getP().tasks['${t.i}']=this.checked;save()" class="w-5 h-5 mt-0.5 accent-emerald-600 flex-shrink-0 cursor-pointer"><div class="flex-1 min-w-0 text-xs font-medium leading-relaxed"><div class="mb-1">${dateUI}</div><div class="${checked ? 'line-through text-slate-400' : ''}">${t.t}</div>${t.info ? `<div class="mt-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-900/60 p-2.5 text-[10px] leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-line">${escapeHTML(t.info)}</div>` : ''}</div></div>`;
     });
 
@@ -1569,6 +2102,7 @@ function renderDashboard() {
   updateMapStatus();
   updateWeatherSummary();
   renderDashboardScoutingAlert();
+  renderDashboardAllPlotsCard();
   updateNotificationStatusUI();
   checkAndFireDailyNotifications(next);
 }
@@ -1693,13 +2227,33 @@ function toggleMapTools() {
   setMapToolsCollapsed(!mapToolsCollapsed);
 }
 
+function setNdviToolsCollapsed(collapsed) {
+  ndviToolsCollapsed = Boolean(collapsed);
+  const body = document.getElementById('ndviToolsBody');
+  const label = document.getElementById('ndviToolsToggleLabel');
+  const chev = document.getElementById('ndviToolsChevron');
+  if (body) body.classList.toggle('hidden', ndviToolsCollapsed);
+  if (label) label.textContent = ndviToolsCollapsed ? 'เปิดดู' : 'พับเก็บ';
+  if (chev) chev.className = `fa-solid fa-chevron-${ndviToolsCollapsed ? 'down' : 'up'} text-[11px] text-slate-400 transition-transform`;
+}
+
+function toggleNdviTools() {
+  setNdviToolsCollapsed(!ndviToolsCollapsed);
+}
+
 function setMapMode(mode) {
-  if (!['pin', 'distance', 'area', 'boundary'].includes(mode)) mode = 'pin';
+  if (!['view', 'pin', 'distance', 'area', 'boundary'].includes(mode)) mode = 'view';
   mapMode = mode;
   mapMeasurePoints = [];
   if (mapDrawLayer) mapDrawLayer.clearLayers();
   const label = document.getElementById('mapMeasureResult');
-  if (label) label.textContent = mode === 'boundary' ? 'แตะจุดมุมแปลงอย่างน้อย 3 จุด แล้วกด “เสร็จสิ้น”' : 'ยังไม่มีการวัดระยะหรือพื้นที่';
+  if (label) {
+    label.textContent = mode === 'boundary'
+      ? 'แตะจุดมุมแปลงอย่างน้อย 3 จุด แล้วกด “เสร็จสิ้น”'
+      : mode === 'pin'
+        ? 'แตะตำแหน่งบนแผนที่เพื่อปักหมุดแปลงนี้'
+        : 'ยังไม่มีการวัดระยะหรือพื้นที่';
+  }
   const note = document.getElementById('mapMeasureNote');
   if (note) {
     const p = getP();
@@ -1719,7 +2273,12 @@ function updateMapToolsUI() {
   const label = document.getElementById('mapModeLabel');
   const instruction = document.getElementById('mapInstruction');
   const map = {
-    pin: { label: 'โหมดปักหมุด', instruction: `แตะบนแผนที่เพื่อบันทึกพิกัดให้แปลง “${plotName}”`, btn: 'mapModePinBtn' },
+    view: {
+      label: 'โหมดดูแผนที่',
+      instruction: `เลื่อน/ซูมแผนที่ได้อิสระโดยไม่เผลอย้ายหมุด · แตะที่ขอบแปลงเพื่อดูข้อมูลหรือลบขอบแปลง`,
+      btn: 'mapModeViewBtn',
+    },
+    pin: { label: 'โหมดปักหมุด', instruction: `แตะบนแผนที่เพื่อบันทึกพิกัดให้แปลง “${plotName}” (ปักเสร็จจะสลับกลับโหมดดูแผนที่อัตโนมัติ)`, btn: 'mapModePinBtn' },
     distance: { label: 'โหมดวัดระยะ', instruction: 'คลิกจุดตามแนวคันนาที่ต้องการวัด แล้วกด “เสร็จสิ้น”', btn: 'mapModeDistanceBtn' },
     area: { label: 'โหมดวัดพื้นที่ชั่วคราว', instruction: 'คลิกอย่างน้อย 3 จุดเพื่อคำนวณพื้นที่ชั่วคราว แล้วกด “เสร็จสิ้น”', btn: 'mapModeAreaBtn' },
     boundary: {
@@ -1730,10 +2289,10 @@ function updateMapToolsUI() {
       btn: 'mapModeBoundaryBtn',
     },
   };
-  const m = map[mapMode] || map.pin;
+  const m = map[mapMode] || map.view;
   if (label) label.textContent = m.label;
   if (instruction) instruction.textContent = m.instruction;
-  ['mapModePinBtn', 'mapModeDistanceBtn', 'mapModeAreaBtn', 'mapModeBoundaryBtn'].forEach((id) => {
+  ['mapModeViewBtn', 'mapModePinBtn', 'mapModeDistanceBtn', 'mapModeAreaBtn', 'mapModeBoundaryBtn'].forEach((id) => {
     const b = document.getElementById(id);
     if (b) b.classList.toggle('map-tool-active', id === m.btn);
   });
@@ -1746,6 +2305,7 @@ function updateMapToolsUI() {
 
 function handlePlotMapClick(latlng) {
   if (!currentUser || !getP()) return;
+  if (mapMode === 'view') return;
   if (mapMode === 'pin') {
     setCurrentPlotLocation(latlng.lat, latlng.lng);
     return;
@@ -1755,9 +2315,24 @@ function handlePlotMapClick(latlng) {
   updateMapToolsUI();
 }
 
+function haversineMeters(a, b) {
+  const R = 6371000;
+  const rad = Math.PI / 180;
+  const dLat = (Number(b.lat) - Number(a.lat)) * rad;
+  const dLng = (Number(b.lng) - Number(a.lng)) * rad;
+  const s1 = Math.sin(dLat / 2);
+  const s2 = Math.sin(dLng / 2);
+  const h = s1 * s1 + Math.cos(Number(a.lat) * rad) * Math.cos(Number(b.lat) * rad) * s2 * s2;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
+}
+
 function calcDistanceMeters(points) {
   let total = 0;
-  for (let i = 1; i < points.length; i++) total += points[i - 1].distanceTo(points[i]);
+  for (let i = 1; i < points.length; i++) {
+    total += typeof points[i - 1]?.distanceTo === 'function'
+      ? points[i - 1].distanceTo(points[i])
+      : haversineMeters(points[i - 1], points[i]);
+  }
   return total;
 }
 
@@ -1808,7 +2383,7 @@ function redrawMapMeasurement() {
   });
 
   if (mapMode === 'distance') {
-    if (pts.length > 1) L.polyline(pts, { color: '#3b82f6', weight: 4, dashArray: '7 5' }).addTo(mapDrawLayer);
+    if (pts.length > 1) L.polyline(pts, { color: '#3b82f6', weight: 4, dashArray: '7 5', interactive: false }).addTo(mapDrawLayer);
     const m = calcDistanceMeters(pts);
     document.getElementById('mapMeasureResult').textContent = pts.length < 2 ? 'เลือกจุดที่ 2 เพื่อเริ่มวัดระยะ' : formatDistance(m);
     document.getElementById('mapMeasureNote').textContent = 'ระยะรวมตามแนวเส้นที่คลิก เพิ่มจุดได้หลายจุดเพื่อวัดแนวคันนา';
@@ -1816,7 +2391,7 @@ function redrawMapMeasurement() {
     const isBoundary = mapMode === 'boundary';
     const color = isBoundary ? '#15803d' : '#d97706';
     if (pts.length >= 3) {
-      L.polygon(pts, { color, weight: 3, fillColor: isBoundary ? '#4ade80' : '#fcd34d', fillOpacity: 0.18 }).addTo(mapDrawLayer);
+      L.polygon(pts, { color, weight: 3, fillColor: isBoundary ? '#4ade80' : '#fcd34d', fillOpacity: 0.18, interactive: false }).addTo(mapDrawLayer);
       const sqmNow = calcPolygonAreaSqm(pts);
       const big = sqmNow / 1600 > LARGE_PLOT_RAI;
       document.getElementById('mapMeasureResult').textContent = (isBoundary ? 'พื้นที่แปลงใหม่: ' : 'พื้นที่โดยประมาณ: ') + formatArea(sqmNow);
@@ -1824,7 +2399,7 @@ function redrawMapMeasurement() {
         ? `⚠ พื้นที่ใหญ่ผิดปกติ (เกิน ${LARGE_PLOT_RAI.toLocaleString('th-TH')} ไร่) ตรวจว่าคลิกจุดพลาดหรือแนวข้ามกันหรือไม่ ใช้ “ย้อนจุด” แก้ไขได้`
         : (isBoundary ? 'ตรวจแนวขอบให้ตรงกับคันนาจริงก่อนกด “เสร็จสิ้น” เพื่อบันทึกทับขอบเดิม' : 'พื้นที่คำนวณโดยประมาณจากรูปหลายเหลี่ยมที่คลิก');
     } else {
-      if (pts.length > 1) L.polyline(pts, { color, weight: 3, dashArray: '6 4' }).addTo(mapDrawLayer);
+      if (pts.length > 1) L.polyline(pts, { color, weight: 3, dashArray: '6 4', interactive: false }).addTo(mapDrawLayer);
       document.getElementById('mapMeasureResult').textContent = `เพิ่มอีก ${3 - pts.length} จุดเพื่อคำนวณพื้นที่`;
       document.getElementById('mapMeasureNote').textContent = 'ต้องมีอย่างน้อย 3 จุด และควรคลิกวนรอบแปลงโดยไม่ข้ามกัน';
     }
@@ -1836,10 +2411,21 @@ function commitBoundaryPoints(points, sqm) {
   if (!p) return;
   p.boundaryPoints = points.map((pt) => ({ lat: Number(pt.lat.toFixed(6)), lng: Number(pt.lng.toFixed(6)) }));
   const raiTotal = sqm / 1600;
-  p.rai = Math.floor(raiTotal);
-  const rem = sqm - p.rai * 1600;
-  p.ngan = Math.floor(rem / 400);
-  p.wah = Math.round(((rem - p.ngan * 400) / 4) * 10) / 10;
+  let rai = Math.floor(raiTotal);
+  const rem = sqm - rai * 1600;
+  let ngan = Math.floor(rem / 400);
+  let wah = Math.round(((rem - ngan * 400) / 4) * 10) / 10;
+  if (wah >= 100) {
+    wah = 0;
+    ngan += 1;
+    if (ngan >= 4) {
+      ngan = 0;
+      rai += 1;
+    }
+  }
+  p.rai = rai;
+  p.ngan = ngan;
+  p.wah = wah;
 
   // Auto-pin centroid if the plot had no pin yet
   if (!isPlotPinned(p) && p.boundaryPoints.length) {
@@ -1851,7 +2437,7 @@ function commitBoundaryPoints(points, sqm) {
   if (mapDrawLayer) mapDrawLayer.clearLayers();
   clearNdviLayer(false);
   mapMeasurePoints = [];
-  mapMode = 'pin';
+  mapMode = 'view';
 
   const result = document.getElementById('mapMeasureResult');
   const note = document.getElementById('mapMeasureNote');
@@ -1864,7 +2450,7 @@ function commitBoundaryPoints(points, sqm) {
 }
 
 function finishMapMeasure() {
-  if (mapMode === 'pin') return showMsg('เลือกโหมดวัดระยะ วัดพื้นที่ หรือตีขอบแปลงก่อน');
+  if (mapMode === 'pin' || mapMode === 'view') return showMsg('เลือกโหมดวัดระยะ วัดพื้นที่ หรือตีขอบแปลงก่อน');
   const mode = mapMode;
   const min = mode === 'distance' ? 2 : 3;
   if (mapMeasurePoints.length < min) {
@@ -1876,7 +2462,7 @@ function finishMapMeasure() {
   if (mode === 'distance') {
     if (result) result.textContent = 'ระยะรวม: ' + formatDistance(calcDistanceMeters(mapMeasurePoints));
     if (note) note.textContent = 'บันทึกผลชั่วคราวบนหน้าจอ กด “ล้างเส้นที่วาด” เพื่อลบออก';
-    mapMode = 'pin';
+    mapMode = 'view';
     mapMeasurePoints = [];
     updateMapToolsUI();
     showMsg('คำนวณระยะทางแล้ว');
@@ -1887,7 +2473,7 @@ function finishMapMeasure() {
   if (mode === 'area') {
     if (result) result.textContent = 'พื้นที่โดยประมาณ: ' + formatArea(sqm);
     if (note) note.textContent = 'บันทึกผลชั่วคราวบนหน้าจอ กด “ล้างเส้นที่วาด” เพื่อลบออก';
-    mapMode = 'pin';
+    mapMode = 'view';
     mapMeasurePoints = [];
     updateMapToolsUI();
     showMsg('คำนวณพื้นที่ชั่วคราวแล้ว');
@@ -1942,7 +2528,7 @@ function clearMapMeasurement() {
 
   mapMeasurePoints = [];
   wipeStrayMapVectors();
-  mapMode = 'pin';
+  mapMode = 'view';
   const r = document.getElementById('mapMeasureResult');
   if (r) r.textContent = 'ยังไม่มีการวัดระยะหรือพื้นที่';
   const n = document.getElementById('mapMeasureNote');
@@ -1964,7 +2550,7 @@ function clearBoundary() {
   if (!hasSaved && hasTemp) {
     mapMeasurePoints = [];
     wipeStrayMapVectors();
-    mapMode = 'pin';
+    mapMode = 'view';
     renderMapMarkers(false);
     updateMapToolsUI();
     showMsg('ล้างเส้นที่กำลังวาดแล้ว');
@@ -1990,7 +2576,7 @@ function clearBoundary() {
       cur.boundaryPoints = [];
       clearNdviLayer(true);
       mapMeasurePoints = [];
-      mapMode = 'pin';
+      mapMode = 'view';
       if (mapMarkers) mapMarkers.clearLayers();
       wipeStrayMapVectors();
       const r = document.getElementById('mapMeasureResult');
@@ -2007,12 +2593,13 @@ function clearBoundary() {
 function renderMapMarkers(fit = false) {
   if (!plotMap || !mapMarkers) return;
   mapMarkers.clearLayers();
-  if (mapMode === 'pin' && mapMeasurePoints.length === 0) {
+  if ((mapMode === 'pin' || mapMode === 'view') && mapMeasurePoints.length === 0 && (!mapDrawLayer || mapDrawLayer.getLayers().length === 0)) {
     wipeStrayMapVectors();
   }
   let bounds = [];
   let curBounds = [];
   const plotsToDraw = mapViewAll ? state.plots : state.plots.filter((pl) => pl.id === state.currPlot);
+  const isInteractiveMode = mapMode === 'view';
 
   plotsToDraw.forEach((pl) => {
     const isCurrent = pl.id === state.currPlot;
@@ -2020,14 +2607,13 @@ function renderMapMarkers(fit = false) {
     if (bps.length >= 3) {
       const ll = bps.map((pt) => [Number(pt.lat), Number(pt.lng)]);
       const isRedrawingCurrent = isCurrent && mapMode === 'boundary';
-      const isDrawingMode = mapMode !== 'pin';
       const polyStyle = isRedrawingCurrent
         ? { color: '#94a3b8', weight: 2, dashArray: '6 6', fillColor: '#94a3b8', fillOpacity: 0.05, interactive: false }
         : isCurrent
-          ? { color: '#15803d', weight: 3.5, fillColor: '#4ade80', fillOpacity: 0.14, interactive: !isDrawingMode }
-          : { color: '#64748b', weight: 2, fillColor: '#94a3b8', fillOpacity: 0.08, interactive: !isDrawingMode };
+          ? { color: '#15803d', weight: 3.5, fillColor: '#4ade80', fillOpacity: 0.14, interactive: isInteractiveMode }
+          : { color: '#64748b', weight: 2, fillColor: '#94a3b8', fillOpacity: 0.08, interactive: isInteractiveMode };
       const poly = L.polygon(ll, polyStyle).addTo(mapMarkers);
-      if (!isDrawingMode) {
+      if (isInteractiveMode) {
         poly.bindTooltip(escapeHTML(pl.name || 'แปลงนา'));
         if (isCurrent) {
           const popWrap = document.createElement('div');
@@ -2049,8 +2635,14 @@ function renderMapMarkers(fit = false) {
           });
           popWrap.appendChild(delBtn);
           poly.bindPopup(popWrap);
+          poly.on('click', (ev) => {
+            if (window.L && L.DomEvent) L.DomEvent.stopPropagation(ev);
+          });
         } else {
-          poly.on('click', () => selectPlot(pl.id, 'map'));
+          poly.on('click', (ev) => {
+            if (window.L && L.DomEvent) L.DomEvent.stopPropagation(ev);
+            selectPlot(pl.id, 'map');
+          });
         }
       }
       bounds = bounds.concat(ll);
@@ -2058,26 +2650,28 @@ function renderMapMarkers(fit = false) {
     }
 
     if (!isPlotPinned(pl)) return;
-    const marker = L.marker([Number(pl.lat), Number(pl.lng)], { title: pl.name }).addTo(mapMarkers);
-    const wrap = document.createElement('div');
-    const title = document.createElement('b');
-    title.textContent = pl.name;
-    wrap.appendChild(title);
-    const detail = document.createElement('div');
-    detail.textContent = `${pl.rai} ไร่ ${pl.ngan} งาน ${pl.wah} ตร.ว.`;
-    wrap.appendChild(detail);
-    if (!isCurrent) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = 'เลือกแปลงนี้';
-      button.className = 'mt-2 px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-xs font-bold';
-      button.addEventListener('click', () => {
-        marker.closePopup();
-        selectPlot(pl.id, 'map');
-      });
-      wrap.appendChild(button);
+    const marker = L.marker([Number(pl.lat), Number(pl.lng)], { title: pl.name, interactive: isInteractiveMode }).addTo(mapMarkers);
+    if (isInteractiveMode) {
+      const wrap = document.createElement('div');
+      const title = document.createElement('b');
+      title.textContent = pl.name;
+      wrap.appendChild(title);
+      const detail = document.createElement('div');
+      detail.textContent = `${pl.rai} ไร่ ${pl.ngan} งาน ${pl.wah} ตร.ว.`;
+      wrap.appendChild(detail);
+      if (!isCurrent) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'เลือกแปลงนี้';
+        button.className = 'mt-2 px-2.5 py-1 rounded-lg bg-emerald-700 text-white text-xs font-bold';
+        button.addEventListener('click', () => {
+          marker.closePopup();
+          selectPlot(pl.id, 'map');
+        });
+        wrap.appendChild(button);
+      }
+      marker.bindPopup(wrap);
     }
-    marker.bindPopup(wrap);
     bounds.push([Number(pl.lat), Number(pl.lng)]);
     if (isCurrent) curBounds.push([Number(pl.lat), Number(pl.lng)]);
   });
@@ -2094,7 +2688,7 @@ function renderMapMarkers(fit = false) {
 }
 
 function ndviISO(d) {
-  return d.toISOString().slice(0, 10);
+  return dateISO(d);
 }
 
 function initNdviDates() {
@@ -2153,8 +2747,9 @@ async function runNdviMap() {
     r.textContent = 'ต้องตีขอบแปลงอย่างน้อย 3 จุดก่อน';
     return;
   }
-  if (!satelliteSurfaceConfig.endpoint) {
-    r.textContent = 'ยังไม่ได้ตั้งค่า backend';
+  const satEndpoint = getSatelliteEndpoint();
+  if (!satEndpoint) {
+    r.textContent = 'ยังไม่ได้ตั้งค่า backend (กำหนด URL ได้ในแท็บตั้งค่า)';
     return;
   }
   if (!plotMap) {
@@ -2163,8 +2758,17 @@ async function runNdviMap() {
   }
   const start = document.getElementById('ndviStartDate').value;
   const end = document.getElementById('ndviEndDate').value;
-  if (!start || !end) {
-    r.textContent = 'กรุณาเลือกช่วงวันที่';
+  if (!isValidISODate(start) || !isValidISODate(end)) {
+    r.textContent = 'กรุณาเลือกช่วงวันที่ให้ถูกต้อง';
+    return;
+  }
+  const rangeDays = calendarDayDiff(start, end);
+  if (rangeDays === null || rangeDays < 0) {
+    r.textContent = 'วันที่เริ่มต้นต้องไม่มากกว่าวันที่สิ้นสุด';
+    return;
+  }
+  if (rangeDays > 90) {
+    r.textContent = 'ช่วงวันที่ต้องไม่เกิน 90 วัน กรุณาปรับช่วงวันที่ให้แคบลง';
     return;
   }
   let pts = p.boundaryPoints.map((pt) => ({ lat: Number(pt.lat), lng: Number(pt.lng) }));
@@ -2178,7 +2782,7 @@ async function runNdviMap() {
   try {
     const token = currentUser ? await currentUser.getIdToken() : null;
     if (!token) throw new Error('UNAUTHENTICATED');
-    const res = await fetch(satelliteSurfaceConfig.endpoint, {
+    const res = await fetch(satEndpoint, {
       method: 'POST',
       cache: 'no-store',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -2226,9 +2830,9 @@ function renderBoundaryAnalysis() {
     content.innerHTML = 'เลือก “ตีขอบแปลง” แล้วคลิกวนตามขอบนาจริงอย่างน้อย 3 จุด จากนั้นกด “เสร็จสิ้น” ระบบจะบันทึกแนวเขต คำนวณพื้นที่ และแสดงผลวิเคราะห์เบื้องต้น';
     return;
   }
-  const ll = pts.map((pt) => L.latLng(Number(pt.lat), Number(pt.lng)));
+  const ll = pts.map((pt) => ({ lat: Number(pt.lat), lng: Number(pt.lng) }));
   const sqm = calcPolygonAreaSqm(ll);
-  const perim = calcDistanceMeters(ll) + ll[ll.length - 1].distanceTo(ll[0]);
+  const perim = calcDistanceMeters(ll) + haversineMeters(ll[ll.length - 1], ll[0]);
   const rai = sqm / 1600;
   const areaStr = formatArea(sqm);
   const d = satelliteSurfaceData || {};
@@ -2250,9 +2854,20 @@ function renderBoundaryAnalysis() {
 function setCurrentPlotLocation(lat, lng) {
   const p = getP();
   if (!p) return;
-  p.lat = Number(Number(lat).toFixed(6));
-  p.lng = Number(Number(lng).toFixed(6));
+  const newLat = Number(Number(lat).toFixed(6));
+  const newLng = Number(Number(lng).toFixed(6));
+  const moved = p.lat !== newLat || p.lng !== newLng;
+  p.lat = newLat;
+  p.lng = newLng;
+  if (moved) {
+    weatherData = null;
+    weatherRequestedKey = '';
+    satelliteSurfaceData = null;
+    satelliteRequestedKey = '';
+  }
+  mapMode = 'view';
   save(true);
+  updateMapToolsUI();
   showMsg('ปักหมุดแปลงนาเรียบร้อย');
   if (plotMap) plotMap.setView([p.lat, p.lng], Math.max(plotMap.getZoom(), 16));
 }
@@ -2286,7 +2901,6 @@ function useMyLocation() {
   showMsg('กำลังขอตำแหน่ง GPS จากอุปกรณ์...');
   navigator.geolocation.getCurrentPosition(
     (pos) => {
-      if (mapMode !== 'pin') setMapMode('pin');
       setCurrentPlotLocation(pos.coords.latitude, pos.coords.longitude);
       if (plotMap) plotMap.setView([pos.coords.latitude, pos.coords.longitude], 17);
     },
@@ -2348,29 +2962,68 @@ function deleteWaterLog(id) {
     confirmText: 'ลบรายการ',
     danger: true,
     onConfirm: () => {
-      p.wLogs = (p.wLogs || []).filter((w) => Number(w.id) !== Number(id));
+      p.wLogs = (p.wLogs || []).filter((w) => String(w.id) !== String(id));
       save(true);
       showMsg('ลบบันทึกสภาพน้ำแล้ว');
     },
   });
 }
 
+function logFertilizerCostQuick(e) {
+  e.preventDefault();
+  const p = getP();
+  if (!p) return;
+  const desc = document.getElementById('fertQuickDesc')?.value.trim();
+  const amt = Number(document.getElementById('fertQuickCost')?.value);
+  if (!desc) return showMsg('กรุณากรอกชื่อสูตรหรือรายการปุ๋ย');
+  if (!(amt > 0)) return showMsg('กรุณากรอกค่าใช้จ่ายปุ๋ยให้มากกว่า 0');
+  p.trxs = Array.isArray(p.trxs) ? p.trxs : [];
+  p.trxs.push({
+    id: Date.now(),
+    t: 'exp',
+    cat: 'fert',
+    a: amt,
+    d: desc,
+    dt: dateISO(),
+  });
+  save();
+  e.target.reset();
+  showMsg(`บันทึกรายจ่ายปุ๋ย ${amt.toLocaleString('th-TH')} ฿ เข้าบัญชีแล้ว`);
+}
+
 function addChemLog(e) {
   e.preventDefault();
   const p = getP();
   if (!p) return;
+  const chemName = document.getElementById('chemNameInput').value.trim();
+  const chemDate = document.getElementById('chemDateInput').value;
+  if (!chemName) return showMsg('กรุณากรอกชื่อสารเคมี');
+  if (!isValidISODate(chemDate)) return showMsg('กรุณาเลือกวันที่พ่นให้ถูกต้อง');
+  const chemCost = Math.max(0, Number(document.getElementById('chemCostInput')?.value) || 0);
+  const nowId = Date.now();
   p.cLogs.push({
-    id: Date.now(),
+    id: nowId,
     t: document.getElementById('chemTypeInput').value,
-    n: document.getElementById('chemNameInput').value.trim(),
-    d: document.getElementById('chemDateInput').value,
-    p: parseInt(document.getElementById('chemPhiInput').value, 10) || 0,
+    n: chemName,
+    d: chemDate,
+    p: Math.max(0, parseInt(document.getElementById('chemPhiInput').value, 10) || 0),
     dr: document.getElementById('droneToggle').checked,
   });
+  if (chemCost > 0) {
+    p.trxs = Array.isArray(p.trxs) ? p.trxs : [];
+    p.trxs.push({
+      id: nowId + 1,
+      t: 'exp',
+      cat: 'chem',
+      a: chemCost,
+      d: `พ่นสาร: ${chemName}${document.getElementById('droneToggle').checked ? ' (โดรน)' : ''}`,
+      dt: chemDate,
+    });
+  }
   save();
   e.target.reset();
   document.getElementById('chemDateInput').value = dateISO();
-  showMsg('บันทึกประวัติการพ่นแล้ว');
+  showMsg(chemCost > 0 ? `บันทึกประวัติการพ่นและลงบัญชี ${chemCost.toLocaleString('th-TH')} ฿ แล้ว` : 'บันทึกประวัติการพ่นแล้ว');
 }
 
 function deleteChemLog(id) {
@@ -2382,7 +3035,7 @@ function deleteChemLog(id) {
     confirmText: 'ลบรายการ',
     danger: true,
     onConfirm: () => {
-      p.cLogs = (p.cLogs || []).filter((c) => Number(c.id) !== Number(id));
+      p.cLogs = (p.cLogs || []).filter((c) => String(c.id) !== String(id));
       save(true);
       showMsg('ลบประวัติการพ่นแล้ว');
     },
@@ -2404,29 +3057,34 @@ function renderLogs() {
       ic = 'fa-seedling';
       col = 'text-emerald-600 bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-300';
     }
-    wh += `<div class="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700/80 rounded-xl p-3 flex justify-between items-center gap-2 text-xs"><div class="flex items-center font-bold min-w-0"><div class="w-8 h-8 rounded-xl flex items-center justify-center mr-3 shrink-0 ${col}"><i class="fa-solid ${ic}"></i></div><div class="truncate">${escapeHTML(w.l)}<div class="text-[10px] font-medium text-slate-400">${escapeHTML(w.d)}</div></div></div><button type="button" onclick="deleteWaterLog(${Number(w.id)})" title="ลบรายการ" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 flex items-center justify-center shrink-0 transition"><i class="fa-solid fa-trash-can text-[11px]"></i></button></div>`;
+    wh += `<div class="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700/80 rounded-xl p-3 flex justify-between items-center gap-2 text-xs"><div class="flex items-center font-bold min-w-0"><div class="w-8 h-8 rounded-xl flex items-center justify-center mr-3 shrink-0 ${col}"><i class="fa-solid ${ic}"></i></div><div class="truncate">${escapeHTML(w.l)}<div class="text-[10px] font-medium text-slate-400">${escapeHTML(w.d)}</div></div></div><div class="flex items-center gap-1 shrink-0"><button type="button" onclick="openEditLogModal('water','${escapeHTML(w.id)}')" title="แก้ไขรายการ" class="icon-action-btn"><i class="fa-solid fa-pen text-[10px]"></i></button><button type="button" onclick="deleteWaterLog(${Number(w.id)})" title="ลบรายการ" class="icon-action-btn danger"><i class="fa-solid fa-trash-can text-[11px]"></i></button></div></div>`;
   });
   document.getElementById('waterHistoryList').innerHTML = wh || '<div class="text-slate-400 text-xs text-center py-3">ยังไม่มีประวัติการจัดการน้ำ</div>';
 
   let ch = '';
+  const todayISO = dateISO();
   (p.cLogs || []).slice().reverse().forEach((c) => {
     const safeDate = addD(c.d, Number(c.p) || 0);
-    const diff = Math.ceil((safeDate - new Date()) / 86400000);
+    const safeISO = dateISO(safeDate);
+    const diffRaw = calendarDayDiff(todayISO, safeISO);
+    const diff = diffRaw === null ? 0 : diffRaw;
     const safe = diff <= 0;
     let ic = 'fa-flask';
     let col = 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300';
     if (String(c.t).includes('ฮอร์โมน')) { ic = 'fa-leaf'; col = 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'; }
     else if (String(c.t).includes('ฆ่าหญ้า')) { ic = 'fa-skull-crossbones'; col = 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'; }
     else if (String(c.t).includes('โรค')) { ic = 'fa-bug'; col = 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'; }
-    ch += `<div class="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700/80 rounded-xl p-3 flex justify-between items-center gap-2 text-xs mb-2"><div class="flex items-center min-w-0"><div class="w-9 h-9 rounded-xl ${col} flex items-center justify-center mr-3 text-sm shrink-0"><i class="fa-solid ${ic}"></i></div><div class="min-w-0"><div class="font-extrabold text-xs truncate">${escapeHTML(c.n)}</div><div class="text-[10px] text-slate-500 mt-0.5">${escapeHTML(c.t)} · พ่น ${escapeHTML(c.d)}${c.dr ? ' · โดรน' : ''}</div><div class="text-[9px] text-slate-400">ครบระยะเว้นเก็บเกี่ยว: ${fmtD(safeDate)}</div></div></div><div class="flex items-center gap-1.5 shrink-0"><span class="px-2 py-1 rounded-lg font-bold text-[10px] ${safe ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}">${safe ? 'ปลอดภัยแล้ว' : `รอ ${diff} วัน`}</span><button type="button" onclick="deleteChemLog(${Number(c.id)})" title="ลบรายการ" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 flex items-center justify-center transition"><i class="fa-solid fa-trash-can text-[11px]"></i></button></div></div>`;
+    ch += `<div class="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700/80 rounded-xl p-3 flex justify-between items-center gap-2 text-xs mb-2"><div class="flex items-center min-w-0"><div class="w-9 h-9 rounded-xl ${col} flex items-center justify-center mr-3 text-sm shrink-0"><i class="fa-solid ${ic}"></i></div><div class="min-w-0"><div class="font-extrabold text-xs truncate">${escapeHTML(c.n)}</div><div class="text-[10px] text-slate-500 mt-0.5">${escapeHTML(c.t)} · พ่น ${escapeHTML(c.d)}${c.dr ? ' · โดรน' : ''}</div><div class="text-[9px] text-slate-400">ครบระยะเว้นเก็บเกี่ยว: ${fmtD(safeDate)}</div></div></div><div class="flex items-center gap-1 shrink-0"><span class="px-2 py-1 rounded-lg font-bold text-[10px] ${safe ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'}">${safe ? 'ปลอดภัยแล้ว' : `รอ ${diff} วัน`}</span><button type="button" onclick="openEditLogModal('chem','${escapeHTML(c.id)}')" title="แก้ไขรายการ" class="icon-action-btn"><i class="fa-solid fa-pen text-[10px]"></i></button><button type="button" onclick="deleteChemLog(${Number(c.id)})" title="ลบรายการ" class="icon-action-btn danger"><i class="fa-solid fa-trash-can text-[11px]"></i></button></div></div>`;
   });
   document.getElementById('chemHistoryList').innerHTML = ch || '<div class="text-slate-400 text-xs text-center py-3">ยังไม่มีประวัติพ่นยา</div>';
 
   renderSoilTestCalculator();
   renderSoilPhAnalysis();
   renderWaterAdvice();
+  renderAwdModule();
   renderLccModule();
   renderScoutingModule();
+  renderTankMixCalc();
 }
 
 function calculateSoilMix(nLevel, pLevel, kLevel, isSensitive, rai) {
@@ -2633,26 +3291,28 @@ function computeWaterAdvice() {
   const age = Math.floor((today - new Date(p.sowDate + 'T00:00:00')) / 86400000);
   const remaining = v.days - Math.max(0, age);
   const f = age / v.days;
+  const drainWindow = p.soilType === 'clay' ? 12 : 10;
   let stage, stageLabel;
   if (age < 0) { stage = 'pre'; stageLabel = 'ยังไม่ถึงวันหว่าน/ปักดำ'; }
-  else if (remaining <= 15) { stage = 'harvest'; stageLabel = 'ใกล้เก็บเกี่ยว'; }
-  else if (f < 0.12) { stage = 'seedling'; stageLabel = 'ระยะงอก/ต้นกล้า'; }
-  else if (f < 0.4) { stage = 'tillering'; stageLabel = 'ระยะแตกกอ'; }
-  else if (f < 0.7) { stage = 'booting'; stageLabel = 'ระยะกำเนิดช่อดอก–ตั้งท้อง'; }
+  else if (remaining <= drainWindow) { stage = 'harvest'; stageLabel = 'ใกล้เก็บเกี่ยว'; }
+  else if (age <= 12) { stage = 'seedling'; stageLabel = 'ระยะงอก/ต้นกล้า'; }
+  else if (age < Math.max(38, v.days - 60)) { stage = 'tillering'; stageLabel = 'ระยะแตกกอ'; }
+  else if (age < Math.max(65, v.days - 30)) { stage = 'booting'; stageLabel = 'ระยะกำเนิดช่อดอก–ตั้งท้อง'; }
   else { stage = 'flowering'; stageLabel = 'ระยะออกดอก–น้ำนม'; }
 
   const critical = stage === 'booting' || stage === 'flowering';
-  const logs = Array.isArray(p.wLogs) ? p.wLogs : [];
+  const logs = Array.isArray(p.wLogs)
+    ? p.wLogs.slice().sort((a, b) => String(a?.d || '').localeCompare(String(b?.d || '')) || ((Number(a?.id) || 0) - (Number(b?.id) || 0)))
+    : [];
   const last = logs.length ? logs[logs.length - 1] : null;
   let level = null;
   let logAge = null;
   if (last) {
     const t = String(last.l || '');
     level = t.includes('แห้ง') ? 'dry' : (t.includes('ชื้น') || t.includes('แฉะ')) ? 'moist' : t.includes('ลึก') ? 'deep' : t.includes('ขัง') ? 'flood' : null;
-    logAge = Math.round((today - new Date(last.d + 'T00:00:00')) / 86400000);
-    if (!Number.isFinite(logAge)) logAge = null;
+    logAge = isValidISODate(last.d) ? calendarDayDiff(last.d, dateISO(today)) : null;
   }
-  const logFresh = level && logAge !== null && logAge <= 7;
+  const logFresh = level && logAge !== null && logAge >= -1 && logAge <= 7;
 
   const daily = weatherData && weatherData.daily;
   let rain3 = null;
@@ -2713,7 +3373,7 @@ function computeWaterAdvice() {
   }
 
   const ctx = [`ระยะข้าว: ${stageLabel}${age >= 0 ? ` (อายุประมาณ ${age} วัน)` : ''}`];
-  if (logFresh) ctx.push(`บันทึกระดับน้ำล่าสุด: ${levelText}${logAge === 0 ? ' (วันนี้)' : ` (${logAge} วันก่อน)`}`);
+  if (logFresh) ctx.push(`บันทึกระดับน้ำล่าสุด: ${levelText}${logAge <= 0 ? ' (วันนี้)' : ` (${logAge} วันก่อน)`}`);
   ctx.push(rain3 === null ? 'ยังไม่มีพยากรณ์ฝน (ต้องปักหมุดแปลงก่อน)' : `ฝนคาด 3 วันข้างหน้า ${fmtNum(rain3, 1)} มม. (โอกาสสูงสุด ${fmtNum(probMax)}%)`);
   if (sm !== null) ctx.push(`ความชื้นผิวดินจากดาวเทียม ${fmtNum(sm, 1)}%`);
   return { status, tone, reasons, ctx, action };
@@ -2731,8 +3391,7 @@ function renderWaterAdvice() {
     if (!r) {
       dashEl.innerHTML = '';
     } else {
-      const needLog = r.status === 'บันทึกสภาพนาก่อน';
-      dashEl.innerHTML = `<div class="flex items-center justify-between gap-2 mb-2.5"><div class="text-xs font-extrabold flex items-center gap-1.5"><span class="w-7 h-7 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-300 flex items-center justify-center"><i class="fa-solid fa-droplet"></i></span>วันนี้ต้องทำอะไรกับน้ำ</div><span class="text-[11px] font-black rounded-full px-3 py-1 ${toneBadgeClass(r.tone)}">${escapeHTML(r.status)}</span></div><div class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${escapeHTML(r.reasons[0] || '')}</div><button type="button" onclick="goToWaterLog()" class="mt-3 w-full rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 border border-emerald-200/70 dark:border-emerald-800 px-3 py-2.5 text-xs font-bold text-emerald-800 dark:text-emerald-200 transition"><i class="fa-solid fa-pen mr-1.5"></i>${needLog ? 'บันทึกสภาพน้ำตอนนี้' : 'อัปเดตสภาพน้ำ / ดูรายละเอียด'}</button>`;
+      dashEl.innerHTML = `<div onclick="goToWaterLog()" class="cursor-pointer group"><div class="flex items-center justify-between gap-2 mb-1.5"><div class="text-xs font-extrabold flex items-center gap-1.5"><span class="w-7 h-7 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-300 flex items-center justify-center"><i class="fa-solid fa-droplet"></i></span>วันนี้ต้องทำอะไรกับน้ำ</div><div class="flex items-center gap-1.5 shrink-0"><span class="text-[11px] font-black rounded-full px-2.5 py-0.5 ${toneBadgeClass(r.tone)}">${escapeHTML(r.status)}</span><i class="fa-solid fa-chevron-right text-[10px] text-slate-400 group-hover:text-emerald-600 transition"></i></div></div><div class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pl-8">${escapeHTML(r.reasons[0] || '')}</div></div>`;
     }
   }
   const box = document.getElementById('waterAdviceBox');
@@ -2843,7 +3502,7 @@ function renderKnowledge() {
   const q = input.value.toLowerCase();
   const filtered = KB.filter((k) => (activeKbCat === 'ทั้งหมด' || k.c === activeKbCat) && (k.t.toLowerCase().includes(q) || k.d.toLowerCase().includes(q)));
   list.innerHTML = filtered.map((k) => {
-    let bc = 'bg-slate-200 text-slate-700';
+    let bc = 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200';
     if (k.c.includes('วัชพืช')) bc = 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
     else if (k.c.includes('โรค/แมลง')) bc = 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300';
     else if (k.c.includes('ปุ๋ย')) bc = 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300';
@@ -2893,8 +3552,10 @@ function addTransaction(e) {
   e.preventDefault();
   const p = getP();
   if (!p) return;
-  const type = document.querySelector('input[name="trxType"]:checked').value;
+  const type = document.querySelector('input[name="trxType"]:checked')?.value || 'exp';
+  const desc = document.getElementById('trxDesc').value.trim();
   const amount = Number(document.getElementById('trxAmt').value);
+  if (!desc) return showMsg('กรุณากรอกรายละเอียดรายการ');
   if (!(amount > 0)) return showMsg('กรอกจำนวนเงินให้ถูกต้อง');
   const cat = type === 'exp' ? (document.getElementById('trxCategory')?.value || 'other') : 'income';
   p.trxs.push({
@@ -2902,7 +3563,7 @@ function addTransaction(e) {
     t: type,
     cat,
     a: amount,
-    d: document.getElementById('trxDesc').value.trim(),
+    d: desc,
     dt: dateISO(),
   });
   save();
@@ -2940,7 +3601,7 @@ function deleteTransaction(id) {
     confirmText: 'ลบรายการ',
     danger: true,
     onConfirm: () => {
-      p.trxs = (p.trxs || []).filter((x) => Number(x.id) !== Number(id));
+      p.trxs = (p.trxs || []).filter((x) => String(x.id) !== String(id));
       save(true);
       showMsg('ลบรายการบัญชีแล้ว');
     },
@@ -2974,10 +3635,10 @@ function renderSatelliteYieldEstimation() {
   if (ndvi !== null && earlyStage) {
     statusText = `ข้าวยังอ่อน (NDVI ${ndvi.toFixed(2)}) ใช้ค่ามาตรฐานพันธุ์`;
   } else if (ndvi !== null) {
-    if (ndvi < 0.25) { factor = 0.55; statusText = `NDVI ต่ำ (${ndvi.toFixed(2)})`; badgeClass = 'bg-rose-100 text-rose-800'; }
-    else if (ndvi < 0.45) { factor = 0.80; statusText = `NDVI ปานกลาง (${ndvi.toFixed(2)})`; badgeClass = 'bg-amber-100 text-amber-800'; }
-    else if (ndvi < 0.65) { factor = 1.00; statusText = `NDVI สมบูรณ์ดี (${ndvi.toFixed(2)})`; badgeClass = 'bg-emerald-100 text-emerald-800'; }
-    else { factor = lateStage ? 1.0 : 1.12; statusText = `NDVI หนาแน่นมาก (${ndvi.toFixed(2)})`; badgeClass = 'bg-emerald-200 text-emerald-900'; }
+    if (ndvi < 0.25) { factor = 0.55; statusText = `NDVI ต่ำ (${ndvi.toFixed(2)})`; badgeClass = 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200'; }
+    else if (ndvi < 0.45) { factor = 0.80; statusText = `NDVI ปานกลาง (${ndvi.toFixed(2)})`; badgeClass = 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'; }
+    else if (ndvi < 0.65) { factor = 1.00; statusText = `NDVI สมบูรณ์ดี (${ndvi.toFixed(2)})`; badgeClass = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'; }
+    else { factor = lateStage ? 1.0 : 1.12; statusText = `NDVI หนาแน่นมาก (${ndvi.toFixed(2)})`; badgeClass = 'bg-emerald-200 text-emerald-900 dark:bg-emerald-800/60 dark:text-emerald-100'; }
   }
 
   const estPerRai = Math.round(baseYield * factor);
@@ -3051,11 +3712,13 @@ function handlePhotoUpload(e, stageId) {
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       const p = getP();
       if (!p) return;
-      p.photos[stageId] = { src: canvas.toDataURL('image/jpeg', 0.72), date: dateISO() };
+      const entry = { src: canvas.toDataURL('image/jpeg', 0.72), date: dateISO() };
+      p.photos[stageId] = entry;
+      PhotoStore.put(currentUser?.uid, p.id, stageId, entry);
       saveLocal();
       renderCostAndGallery();
       if (_viewingPhotoStageId === stageId) openPhotoViewer(stageId);
-      showMsg('บันทึกภาพในอุปกรณ์นี้แล้ว');
+      showMsg('บันทึกภาพลง IndexedDB ในอุปกรณ์นี้แล้ว');
     };
     img.onerror = () => showMsg('เปิดไฟล์ภาพไม่สำเร็จ');
     img.src = ev.target.result;
@@ -3104,6 +3767,7 @@ function deletePhotoFromViewer() {
     danger: true,
     onConfirm: () => {
       delete p.photos[stageId];
+      PhotoStore.remove(currentUser?.uid, p.id, stageId);
       saveLocal();
       closePhotoViewer();
       renderCostAndGallery();
@@ -3153,7 +3817,7 @@ function renderCostAndGallery() {
     const catMeta = isInc
       ? { label: 'รายรับ', icon: 'fa-sack-dollar', bg: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' }
       : (EXP_CATEGORIES[inferExpenseCategory(x)] || EXP_CATEGORIES.other);
-    return `<div class="py-3 flex justify-between items-center gap-2 text-xs"><div class="flex items-center gap-2.5 min-w-0"><div class="w-8 h-8 rounded-xl ${catMeta.bg} flex items-center justify-center shrink-0"><i class="fa-solid ${catMeta.icon} text-xs"></i></div><div class="min-w-0"><div class="font-bold truncate">${escapeHTML(x.d)}</div><div class="text-[10px] text-slate-400">${escapeHTML(catMeta.label)} · ${escapeHTML(x.dt)}</div></div></div><div class="flex items-center gap-2 shrink-0"><span class="font-black ${isInc ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${isInc ? '+' : '-'}${Number(x.a).toLocaleString('th-TH')} ฿</span><button type="button" onclick="deleteTransaction(${Number(x.id)})" title="ลบรายการ" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 flex items-center justify-center transition"><i class="fa-solid fa-trash-can text-[10px]"></i></button></div></div>`;
+    return `<div class="py-3 flex justify-between items-center gap-2 text-xs"><div class="flex items-center gap-2.5 min-w-0"><div class="w-8 h-8 rounded-xl ${catMeta.bg} flex items-center justify-center shrink-0"><i class="fa-solid ${catMeta.icon} text-xs"></i></div><div class="min-w-0"><div class="font-bold truncate">${escapeHTML(x.d)}</div><div class="text-[10px] text-slate-400">${escapeHTML(catMeta.label)} · ${escapeHTML(x.dt)}</div></div></div><div class="flex items-center gap-1 shrink-0"><span class="font-black mr-1 ${isInc ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">${isInc ? '+' : '-'}${Number(x.a).toLocaleString('th-TH')} ฿</span><button type="button" onclick="openEditLogModal('trx','${escapeHTML(x.id)}')" title="แก้ไขรายการ" class="icon-action-btn"><i class="fa-solid fa-pen text-[10px]"></i></button><button type="button" onclick="deleteTransaction(${Number(x.id)})" title="ลบรายการ" class="icon-action-btn danger"><i class="fa-solid fa-trash-can text-[10px]"></i></button></div></div>`;
   }).join('');
 
   document.getElementById('transactionList').innerHTML = html || '<div class="text-slate-400 text-xs text-center py-4">ยังไม่มีรายการในหมวดนี้</div>';
@@ -3175,6 +3839,7 @@ function renderCostAndGallery() {
   document.getElementById('photoGalleryGrid').innerHTML = gh;
 
   renderSatelliteYieldEstimation();
+  renderMoisturePriceCalc();
   renderSeasonArchive();
 }
 
@@ -3188,17 +3853,153 @@ function openAddPlotModal() {
   document.getElementById('addPlotModal')?.classList.remove('hidden');
 }
 
+function computePlotQuickSummary(pl) {
+  const rai = totalRai(pl);
+  const v = RICE_V[pl.variety] || { name: 'ไม่ระบุ', days: 120 };
+  const todayISO = dateISO();
+  const age = Math.max(0, calendarDayDiff(pl.sowDate, todayISO) ?? 0);
+  const exp = (pl.trxs || []).filter((x) => x.t === 'exp').reduce((s, x) => s + (Number(x.a) || 0), 0);
+  const inc = (pl.trxs || []).filter((x) => x.t === 'inc').reduce((s, x) => s + (Number(x.a) || 0), 0);
+  const net = inc - exp;
+
+  // Check active urgent task (today or overdue)
+  let urgentTask = null;
+  const stages = buildPlotStages(pl);
+  for (const st of stages) {
+    for (const t of st.tasks) {
+      if (pl.tasks?.[t.i]) continue;
+      let d = addD(pl.sowDate, t.d);
+      if (!pl.autoMode && isValidISODate(pl.customDates?.[t.i])) d = new Date(pl.customDates[t.i] + 'T12:00:00');
+      const iso = dateISO(d);
+      if (iso <= todayISO) {
+        urgentTask = { title: t.t.replace(/<[^>]*>/g, ''), late: iso < todayISO };
+      }
+      break;
+    }
+    if (urgentTask) break;
+  }
+
+  // Check active PHI wait
+  let activePhiDays = 0;
+  (pl.cLogs || []).forEach((c) => {
+    const safeISO = dateISO(addD(c.d, Number(c.p) || 0));
+    const rem = calendarDayDiff(todayISO, safeISO) ?? 0;
+    if (rem > activePhiDays) activePhiDays = rem;
+  });
+
+  const threat = getRecentHighRiskScout(pl);
+  return { rai, v, age, exp, inc, net, urgentTask, activePhiDays, threat };
+}
+
+function computeFarmOverview() {
+  const plots = Array.isArray(state.plots) ? state.plots : [];
+  let sumRai = 0;
+  let sumExp = 0;
+  let sumInc = 0;
+  let urgentCount = 0;
+  let phiCount = 0;
+  let threatCount = 0;
+  const details = plots.map((pl) => {
+    const s = computePlotQuickSummary(pl);
+    sumRai += s.rai;
+    sumExp += s.exp;
+    sumInc += s.inc;
+    if (s.urgentTask) urgentCount++;
+    if (s.activePhiDays > 0) phiCount++;
+    if (s.threat) threatCount++;
+    return { plot: pl, summary: s };
+  });
+  return { count: plots.length, sumRai, sumExp, sumInc, sumNet: sumInc - sumExp, urgentCount, phiCount, threatCount, details };
+}
+
+function renderDashboardAllPlotsCard() {
+  const card = document.getElementById('dashAllPlotsCard');
+  if (!card) return;
+  const ov = computeFarmOverview();
+  if (ov.count <= 1) {
+    card.classList.add('hidden');
+    return;
+  }
+  const alerts = [];
+  if (ov.urgentCount > 0) alerts.push(`<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"><i class="fa-solid fa-bell mr-1"></i>${ov.urgentCount} แปลงมีงานถึงกำหนด</span>`);
+  if (ov.threatCount > 0) alerts.push(`<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200"><i class="fa-solid fa-bug mr-1"></i>${ov.threatCount} แปลงพบโรค/แมลง</span>`);
+  if (ov.phiCount > 0) alerts.push(`<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-200"><i class="fa-solid fa-spray-can mr-1"></i>${ov.phiCount} แปลงรอ PHI</span>`);
+
+  card.innerHTML = `
+    <div class="flex items-center justify-between gap-2 mb-2.5">
+      <div class="text-xs font-extrabold flex items-center gap-1.5">
+        <i class="fa-solid fa-layer-group text-emerald-600"></i>ภาพรวมทั้งฟาร์ม (${ov.count} แปลง · ${fmtNum(ov.sumRai, 1)} ไร่)
+      </div>
+      <button type="button" onclick="document.getElementById('plotSelectModal').classList.remove('hidden')" class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline">ดูทุกแปลง →</button>
+    </div>
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="metric-card !p-2">
+        <div class="text-[9px] text-slate-500">ต้นทุนรวม</div>
+        <div class="text-xs font-black text-rose-600 dark:text-rose-400 mt-0.5">${ov.sumExp.toLocaleString('th-TH')} ฿</div>
+      </div>
+      <div class="metric-card !p-2">
+        <div class="text-[9px] text-slate-500">รายรับรวม</div>
+        <div class="text-xs font-black text-emerald-600 dark:text-emerald-400 mt-0.5">${ov.sumInc.toLocaleString('th-TH')} ฿</div>
+      </div>
+      <div class="metric-card !p-2">
+        <div class="text-[9px] text-slate-500">กำไรสุทธิรวม</div>
+        <div class="text-xs font-black ${ov.sumNet < 0 ? 'text-rose-600' : 'text-amber-600 dark:text-amber-300'} mt-0.5">${ov.sumNet.toLocaleString('th-TH')} ฿</div>
+      </div>
+    </div>
+    ${alerts.length ? `<div class="flex flex-wrap gap-1.5 mt-2.5">${alerts.join('')}</div>` : ''}
+  `;
+  card.classList.remove('hidden');
+}
+
 function renderPlotSelector() {
   const list = document.getElementById('modalPlotList');
   if (!list) return;
-  const html = state.plots.map((pl) => {
+  const ov = computeFarmOverview();
+
+  const summaryEl = document.getElementById('modalFarmSummary');
+  if (summaryEl) {
+    if (!ov.count) {
+      summaryEl.innerHTML = '<div class="text-xs text-slate-500 text-center">ยังไม่มีแปลงนาในบัญชีนี้</div>';
+    } else {
+      summaryEl.innerHTML = `
+        <div class="flex items-center justify-between text-[10px] font-bold text-emerald-800 dark:text-emerald-300 mb-1.5">
+          <span>รวมทั้งหมด ${ov.count} แปลง (${fmtNum(ov.sumRai, 2)} ไร่)</span>
+          <span>${ov.urgentCount > 0 ? `งานถึงรอบ ${ov.urgentCount} แปลง` : 'ทุกแปลงปกติ'}</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 text-center">
+          <div class="rounded-xl bg-white/85 dark:bg-slate-800/80 px-2 py-1.5"><div class="text-[9px] text-slate-500">ต้นทุนรวม</div><div class="text-[11px] font-black text-rose-600 dark:text-rose-400">${ov.sumExp.toLocaleString('th-TH')} ฿</div></div>
+          <div class="rounded-xl bg-white/85 dark:bg-slate-800/80 px-2 py-1.5"><div class="text-[9px] text-slate-500">รายรับรวม</div><div class="text-[11px] font-black text-emerald-600 dark:text-emerald-400">${ov.sumInc.toLocaleString('th-TH')} ฿</div></div>
+          <div class="rounded-xl bg-white/85 dark:bg-slate-800/80 px-2 py-1.5"><div class="text-[9px] text-slate-500">กำไรสุทธิ</div><div class="text-[11px] font-black ${ov.sumNet < 0 ? 'text-rose-600' : 'text-amber-600 dark:text-amber-300'}">${ov.sumNet.toLocaleString('th-TH')} ฿</div></div>
+        </div>
+      `;
+    }
+  }
+
+  const searchWrap = document.getElementById('plotSearchWrap');
+  if (searchWrap) searchWrap.classList.toggle('hidden', ov.count < 2);
+  const query = (document.getElementById('plotSearchInput')?.value || '').trim().toLowerCase();
+
+  const filtered = ov.details.filter(({ plot, summary }) => {
+    if (!query) return true;
+    return String(plot.name || '').toLowerCase().includes(query) || String(summary.v.name || '').toLowerCase().includes(query);
+  });
+
+  const html = filtered.map(({ plot: pl, summary: s }) => {
     const active = pl.id === state.currPlot;
-    const v = RICE_V[pl.variety]?.name || 'ไม่ระบุ';
     const pinned = isPlotPinned(pl);
     const bounded = Array.isArray(pl.boundaryPoints) && pl.boundaryPoints.length >= 3;
-    return `<button type="button" onclick="selectPlot('${escapeHTML(pl.id)}','dashboard')" class="w-full text-left p-4 rounded-2xl border-2 transition ${active ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-emerald-300'} flex justify-between items-center gap-3"><div class="min-w-0"><div class="font-extrabold text-sm truncate">${escapeHTML(pl.name)}</div><div class="text-[11px] text-slate-500 mt-0.5">${escapeHTML(v)} · ${pl.rai} ไร่ ${pl.ngan} งาน ${pl.wah} ตร.ว.</div><div class="text-[10px] mt-1 font-bold ${pinned || bounded ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}"><i class="fa-solid ${bounded ? 'fa-draw-polygon' : pinned ? 'fa-location-dot' : 'fa-location-crosshairs'} mr-1"></i>${bounded ? 'ตีขอบแปลงแล้ว' : pinned ? 'ปักหมุดแล้ว' : 'ยังไม่ได้ปักหมุด'}</div></div>${active ? '<i class="fa-solid fa-circle-check text-emerald-500 text-xl shrink-0"></i>' : ''}</button>`;
+    const pills = [];
+    pills.push(`<span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">อายุ ${s.age}/${s.v.days} วัน</span>`);
+    if (s.exp > 0 || s.inc > 0) {
+      pills.push(`<span class="text-[9px] font-bold px-2 py-0.5 rounded-full ${s.net < 0 ? 'bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'}">${s.net >= 0 ? '+' : ''}${s.net.toLocaleString('th-TH')} ฿</span>`);
+    }
+    if (s.threat) pills.push('<span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200"><i class="fa-solid fa-triangle-exclamation mr-0.5"></i>โรค/แมลง</span>');
+    else if (s.urgentTask) pills.push('<span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">มีงานถึงรอบ</span>');
+    if (s.activePhiDays > 0) pills.push(`<span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-200">PHI ${s.activePhiDays} วัน</span>`);
+
+    return `<button type="button" onclick="selectPlot('${escapeHTML(pl.id)}','dashboard')" class="w-full text-left p-3.5 rounded-2xl border-2 transition ${active ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-900/20' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-emerald-300'} flex justify-between items-center gap-3"><div class="min-w-0 flex-1"><div class="font-extrabold text-sm truncate">${escapeHTML(pl.name)}</div><div class="text-[11px] text-slate-500 mt-0.5">${escapeHTML(s.v.name)} · ${pl.rai} ไร่ ${pl.ngan} งาน ${pl.wah} ตร.ว.</div><div class="flex flex-wrap gap-1 mt-1.5">${pills.join('')}</div><div class="text-[10px] mt-1 font-bold ${pinned || bounded ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}"><i class="fa-solid ${bounded ? 'fa-draw-polygon' : pinned ? 'fa-location-dot' : 'fa-location-crosshairs'} mr-1"></i>${bounded ? 'ตีขอบแปลงแล้ว' : pinned ? 'ปักหมุดแล้ว' : 'ยังไม่ได้ปักหมุด'}</div></div>${active ? '<i class="fa-solid fa-circle-check text-emerald-500 text-xl shrink-0"></i>' : ''}</button>`;
   }).join('');
-  list.innerHTML = html || '<div class="text-center text-xs text-slate-500 py-5">ยังไม่มีแปลงนา กรุณากดเพิ่มแปลงนา</div>';
+  list.innerHTML = html || (query ? '<div class="text-center text-xs text-slate-500 py-5">ไม่พบแปลงที่ตรงกับคำค้นหา</div>' : '<div class="text-center text-xs text-slate-500 py-5">ยังไม่มีแปลงนา กรุณากดเพิ่มแปลงนา</div>');
 }
 
 function renderSettings() {
@@ -3212,21 +4013,34 @@ function renderSettings() {
   const soilSelect = document.getElementById('setSoilType');
   if (soilSelect) soilSelect.value = p.soilType || 'unknown';
   document.getElementById('setSowDate').value = p.sowDate || dateISO();
+  const satInput = document.getElementById('satEndpointInput');
+  if (satInput && document.activeElement !== satInput) satInput.value = getSatelliteEndpoint();
   updateMapStatus();
   updateNotificationStatusUI();
+  updateOnlineStatusUI();
 }
 
 function savePlotSettings(e) {
   e.preventDefault();
   const p = getP();
   if (!p) return;
-  p.name = document.getElementById('setPlotName').value.trim();
-  p.rai = Number(document.getElementById('setRai').value);
-  p.ngan = Number(document.getElementById('setNgan').value);
-  p.wah = Number(document.getElementById('setWah').value);
+  const name = document.getElementById('setPlotName').value.trim();
+  if (!name) return showMsg('กรุณากรอกชื่อแปลงนา');
+  const rai = Math.max(0, Number(document.getElementById('setRai').value) || 0);
+  const ngan = Math.max(0, Math.min(3, Math.floor(Number(document.getElementById('setNgan').value) || 0)));
+  const wah = Math.max(0, Math.min(99.9, Math.round((Number(document.getElementById('setWah').value) || 0) * 10) / 10));
+  if (rai + ngan / 4 + wah / 400 <= 0) return showMsg('กรุณากรอกขนาดพื้นที่แปลงนามากกว่า 0');
+  const sowDate = document.getElementById('setSowDate').value;
+  if (!isValidISODate(sowDate)) return showMsg('กรุณาเลือกวันหว่านให้ถูกต้อง');
+  p.name = name;
+  p.rai = rai;
+  p.ngan = ngan;
+  p.wah = wah;
   p.variety = document.getElementById('setVariety').value;
   p.soilType = document.getElementById('setSoilType')?.value || 'unknown';
-  p.sowDate = document.getElementById('setSowDate').value;
+  p.sowDate = sowDate;
+  stagesInitializedForPlot = null;
+  initRiceCalendarControls();
   save(true);
   showMsg('บันทึกการตั้งค่าแล้ว');
   switchTab('dashboard');
@@ -3235,31 +4049,32 @@ function savePlotSettings(e) {
 function createNewPlot(e) {
   e.preventDefault();
   const name = document.getElementById('newPlotName').value.trim();
-  if (!name) return;
+  if (!name) return showMsg('กรุณากรอกชื่อแปลงนา');
+  const rai = Math.max(0, Number(document.getElementById('newRai').value) || 0);
+  const ngan = Math.max(0, Math.min(3, Math.floor(Number(document.getElementById('newNgan').value) || 0)));
+  const wah = Math.max(0, Math.min(99.9, Math.round((Number(document.getElementById('newWah').value) || 0) * 10) / 10));
+  if (rai + ngan / 4 + wah / 400 <= 0) return showMsg('กรุณากรอกขนาดพื้นที่แปลงนามากกว่า 0');
   const id = 'p' + Date.now();
   state.plots.push({
     ...createPlotDefaults(),
     id,
     name,
-    rai: Number(document.getElementById('newRai').value || 0),
-    ngan: Number(document.getElementById('newNgan').value || 0),
-    wah: Number(document.getElementById('newWah').value || 0),
+    rai,
+    ngan,
+    wah,
     variety: document.getElementById('newVariety').value || 'pathum1',
     soilType: document.getElementById('newSoilType')?.value || 'unknown',
-    sowDate: document.getElementById('newSowDate').value || dateISO(),
+    sowDate: isValidISODate(document.getElementById('newSowDate').value) ? document.getElementById('newSowDate').value : dateISO(),
   });
   state.currPlot = id;
-  mapMeasurePoints = [];
+  resetPlotSessionCaches(true);
   mapMode = 'pin';
-  if (mapDrawLayer) mapDrawLayer.clearLayers();
-  clearNdviLayer(false);
-  mapNeedsFit = true;
-  mapViewAll = false;
   document.getElementById('addPlotModal').classList.add('hidden');
   e.target.reset();
+  initRiceCalendarControls();
   save(true);
   showMsg('เพิ่มแปลงนาแล้ว ไปที่แท็บแผนที่เพื่อปักหมุดหรือตีขอบแปลง');
-  switchTab('map');
+  goToMapSection(null, 'pin');
 }
 
 function deletePlot() {
@@ -3271,14 +4086,14 @@ function deletePlot() {
     confirmText: 'ลบแปลงนี้',
     danger: true,
     onConfirm: () => {
-      state.plots = state.plots.filter((pl) => pl.id !== state.currPlot);
+      const removedId = state.currPlot;
+      state.plots = state.plots.filter((pl) => pl.id !== removedId);
+      PhotoStore.removePlot(currentUser?.uid, removedId);
       state.currPlot = state.plots[0].id;
-      mapMeasurePoints = [];
-      mapMode = 'pin';
-      if (mapDrawLayer) mapDrawLayer.clearLayers();
-      clearNdviLayer(false);
-      mapNeedsFit = true;
-      mapViewAll = false;
+      resetPlotSessionCaches(true);
+      const nextP = getP();
+      mapMode = (nextP && (isPlotPinned(nextP) || (nextP.boundaryPoints && nextP.boundaryPoints.length >= 3))) ? 'view' : 'pin';
+      initRiceCalendarControls();
       save(true);
       showMsg('ลบแปลงนาเรียบร้อย');
       switchTab('dashboard');
@@ -3320,16 +4135,15 @@ function importFarmData(e) {
         message: 'ข้อมูลแปลงทั้งหมดในบัญชีนี้จะถูกแทนที่ด้วยข้อมูลในไฟล์ (แนะนำให้ส่งออกไฟล์สำรองปัจจุบันก่อน)',
         confirmText: 'นำเข้าข้อมูล',
         danger: true,
-        onConfirm: () => {
+        onConfirm: async () => {
           state = normalizeState({ ...data, theme: state.theme });
-          mapMeasurePoints = [];
-          mapMode = 'pin';
-          if (mapDrawLayer) mapDrawLayer.clearLayers();
-          clearNdviLayer(false);
-          mapNeedsFit = true;
-          mapViewAll = false;
+          await PhotoStore.loadAllForUser(currentUser?.uid, state.plots);
+          resetPlotSessionCaches(true);
+          const curP = getP();
+          mapMode = (curP && (isPlotPinned(curP) || (curP.boundaryPoints && curP.boundaryPoints.length >= 3))) ? 'view' : 'pin';
+          initRiceCalendarControls();
           save(true);
-          switchTab('dashboard');
+          if (state.plots.length) switchTab('dashboard');
           showMsg('นำเข้าข้อมูลเรียบร้อยแล้ว');
         },
       });
@@ -3531,7 +4345,7 @@ function deleteLccLog(id) {
     confirmText: 'ลบรายการ',
     danger: true,
     onConfirm: () => {
-      p.lccLogs = (p.lccLogs || []).filter((x) => Number(x.id) !== Number(id));
+      p.lccLogs = (p.lccLogs || []).filter((x) => String(x.id) !== String(id));
       save(true);
       showMsg('ลบประวัติเทียบสีใบแล้ว');
     },
@@ -3604,7 +4418,7 @@ function deleteScoutLog(id) {
     confirmText: 'ลบรายการ',
     danger: true,
     onConfirm: () => {
-      p.scoutLogs = (p.scoutLogs || []).filter((x) => Number(x.id) !== Number(id));
+      p.scoutLogs = (p.scoutLogs || []).filter((x) => String(x.id) !== String(id));
       save(true);
       showMsg('ลบบันทึกการสำรวจแล้ว');
     },
@@ -3657,9 +4471,10 @@ function renderScoutingModule() {
           <div class="text-[10px] text-slate-400 mt-0.5">สำรวจเมื่อ ${escapeHTML(l.d)}</div>
         </div>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
+      <div class="flex items-center gap-1 shrink-0">
         <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${sm.cls}">${sm.label}</span>
-        <button type="button" onclick="deleteScoutLog(${Number(l.id)})" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 flex items-center justify-center transition"><i class="fa-solid fa-trash-can text-[11px]"></i></button>
+        <button type="button" onclick="openEditLogModal('scout','${escapeHTML(l.id)}')" title="แก้ไขรายการ" class="icon-action-btn"><i class="fa-solid fa-pen text-[10px]"></i></button>
+        <button type="button" onclick="deleteScoutLog(${Number(l.id)})" title="ลบรายการ" class="icon-action-btn danger"><i class="fa-solid fa-trash-can text-[11px]"></i></button>
       </div>
     </div>`;
   }).join('') || '<div class="text-slate-400 text-xs text-center py-2">ยังไม่มีประวัติการสำรวจโรคและแมลง</div>';
@@ -3726,6 +4541,8 @@ function openEndSeasonModal() {
   const inferredKg = inferHarvestedKgFromTrxs(p.trxs);
 
   document.getElementById('endSeasonLabel').value = suggestSeasonName(p.sowDate);
+  const harvestEl = document.getElementById('endSeasonHarvestDate');
+  if (harvestEl) harvestEl.value = dateISO();
   document.getElementById('endSeasonActualKg').value = inferredKg > 0 ? inferredKg : '';
   const nextVar = document.getElementById('nextSeasonVariety');
   if (nextVar) nextVar.value = p.variety || 'pathum1';
@@ -3750,6 +4567,10 @@ function confirmEndSeason(e) {
   const p = getP();
   if (!p) return;
   const label = document.getElementById('endSeasonLabel').value.trim() || suggestSeasonName(p.sowDate);
+  const harvestDateRaw = document.getElementById('endSeasonHarvestDate')?.value;
+  const endDate = isValidISODate(harvestDateRaw) ? harvestDateRaw : dateISO();
+  const actualDaysRaw = calendarDayDiff(p.sowDate, endDate);
+  const actualDays = actualDaysRaw !== null && actualDaysRaw > 0 ? actualDaysRaw : null;
   const yieldKg = Math.max(0, Number(document.getElementById('endSeasonActualKg').value) || 0);
   const nextVariety = document.getElementById('nextSeasonVariety').value || p.variety;
   const nextSowDate = document.getElementById('nextSeasonSowDate').value || dateISO();
@@ -3766,7 +4587,8 @@ function confirmEndSeason(e) {
     variety: p.variety,
     varietyName: RICE_V[p.variety]?.name || p.variety,
     sowDate: p.sowDate,
-    endDate: dateISO(),
+    endDate,
+    actualDays,
     rai: Math.round(rai * 100) / 100,
     totalExp,
     totalInc,
@@ -3778,16 +4600,27 @@ function confirmEndSeason(e) {
 
   // Reset seasonal logs while preserving plot coordinates, boundaryPoints, soilType & soilTest
   p.variety = nextVariety;
-  p.sowDate = nextSowDate;
+  p.sowDate = isValidISODate(nextSowDate) ? nextSowDate : dateISO();
   p.tasks = {};
   p.customDates = {};
   p.wLogs = [];
+  p.awdLogs = [];
   p.cLogs = [];
   p.lccLogs = [];
   p.scoutLogs = [];
   p.trxs = [];
   p.ndviHistory = [];
   p.photos = {};
+  PhotoStore.removePlot(currentUser?.uid, p.id);
+  openStages.clear();
+  stagesInitializedForPlot = null;
+  ndviSeriesError = '';
+  clearNdviLayer(true);
+  activeTrxFilter = 'all';
+  document.querySelectorAll('[data-trx-filter]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.trxFilter === 'all');
+  });
+  initRiceCalendarControls();
 
   closeEndSeasonModal();
   save(true);
@@ -3803,7 +4636,7 @@ function deleteSeasonArchive(id) {
     confirmText: 'ลบประวัติฤดู',
     danger: true,
     onConfirm: () => {
-      p.seasonHistory = (p.seasonHistory || []).filter((s) => Number(s.id) !== Number(id));
+      p.seasonHistory = (p.seasonHistory || []).filter((s) => String(s.id) !== String(id));
       save(true);
       showMsg('ลบประวัติฤดูปลูกแล้ว');
     },
@@ -3894,7 +4727,7 @@ function renderSeasonArchive() {
             <span>${escapeHTML(s.label)}</span>
             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">${escapeHTML(s.varietyName || s.variety)}</span>
           </div>
-          <div class="text-[10px] text-slate-400 mt-0.5">ปลูก ${escapeHTML(s.sowDate)} ถึง ${escapeHTML(s.endDate)} · พื้นที่ ${fmtNum(s.rai, 2)} ไร่</div>
+          <div class="text-[10px] text-slate-400 mt-0.5">ปลูก ${escapeHTML(s.sowDate)} ถึง ${escapeHTML(s.endDate)}${s.actualDays ? ` (${s.actualDays} วัน)` : ''} · พื้นที่ ${fmtNum(s.rai, 2)} ไร่</div>
         </div>
         <button type="button" onclick="deleteSeasonArchive(${Number(s.id)})" title="ลบประวัติฤดูนี้" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 flex items-center justify-center transition"><i class="fa-solid fa-trash-can text-[11px]"></i></button>
       </div>
@@ -3953,8 +4786,9 @@ async function fetchNdviTimeSeries() {
     showMsg('กรุณาปักหมุดหรือตีขอบแปลงก่อนดึงกราฟ NDVI');
     return;
   }
-  if (!satelliteSurfaceConfig.endpoint) {
-    showMsg('ยังไม่ได้ตั้งค่า satelliteSurfaceConfig.endpoint');
+  const satEndpoint = getSatelliteEndpoint();
+  if (!satEndpoint) {
+    showMsg('ยังไม่ได้ตั้งค่า URL ดาวเทียม (ตั้งค่าได้ในแท็บตั้งค่า)');
     return;
   }
 
@@ -3966,6 +4800,7 @@ async function fetchNdviTimeSeries() {
   const startDate = new Date(effectiveStartMs).toISOString().slice(0, 10);
 
   ndviSeriesBusy = true;
+  ndviSeriesError = '';
   if (btn) btn.disabled = true;
   if (adv) adv.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5 text-emerald-600"></i>กำลังดึงข้อมูลชุดภาพ Sentinel-2 ย้อนหลังตั้งแต่วันเริ่มปลูก...';
 
@@ -3978,8 +4813,10 @@ async function fetchNdviTimeSeries() {
       const step = pts.length / 200;
       pts = Array.from({ length: 200 }, (_, i) => pts[Math.floor(i * step)]);
     }
+    const fallbackLat = pinned ? Number(p.lat) : (pts ? Number((pts.reduce((a, b) => a + b.lat, 0) / pts.length).toFixed(6)) : undefined);
+    const fallbackLng = pinned ? Number(p.lng) : (pts ? Number((pts.reduce((a, b) => a + b.lng, 0) / pts.length).toFixed(6)) : undefined);
 
-    const res = await fetch(satelliteSurfaceConfig.endpoint, {
+    const res = await fetch(satEndpoint, {
       method: 'POST',
       cache: 'no-store',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -3987,8 +4824,8 @@ async function fetchNdviTimeSeries() {
         action: 'ndviSeries',
         idToken: token,
         boundaryPoints: pts,
-        latitude: pinned ? Number(p.lat) : undefined,
-        longitude: pinned ? Number(p.lng) : undefined,
+        latitude: fallbackLat,
+        longitude: fallbackLng,
         startDate,
         endDate: todayStr,
       }),
@@ -4008,24 +4845,30 @@ async function fetchNdviTimeSeries() {
         .sort((a, b) => a[0].localeCompare(b[0]))
         .slice(-60)
         .map(([date, ndvi]) => ({ date, ndvi }));
+      ndviSeriesError = '';
       save(true);
       showMsg(`ดึงข้อมูล NDVI ย้อนหลังสำเร็จ ${data.series.length} ช่วงเวลา`);
     } else if (data?.observedAt && isValidCoord(data?.ndvi)) {
       // Graceful fallback when connected to single-point Apps Script endpoint
+      ndviSeriesError = '';
       recordPlotNdviPoint(p, data.observedAt, Number(data.ndvi));
       showMsg('บันทึกค่า NDVI ล่าสุดเข้ากราฟแล้ว (เชื่อม Vercel API เพื่อดึงหลายวันย้อนหลังอัตโนมัติ)');
     } else if (data?.error) {
       throw new Error(data.error);
+    } else {
+      throw new Error('NO_CLEAR_SENTINEL_IMAGE');
     }
   } catch (err) {
     console.warn('NDVI series fetch failed:', err);
     // Fallback: ensure latest surface data point is recorded if available
     if (satelliteSurfaceData?.observedAt && isValidCoord(satelliteSurfaceData?.ndvi)) {
+      ndviSeriesError = '';
       recordPlotNdviPoint(p, satelliteSurfaceData.observedAt, Number(satelliteSurfaceData.ndvi));
       showMsg('ใช้ค่า NDVI ล่าสุดที่มีอยู่ (Backend ปัจจุบันยังไม่เปิดโหมด ndviSeries หลายวัน)');
     } else {
       const m = String(err?.message || '');
-      if (adv) adv.textContent = NDVI_ERRORS[m] || 'ดึงข้อมูลชุดเวลาย้อนหลังไม่สำเร็จ (ตรวจสอบว่า Deploy ไฟล์ api/satellite-surface.js เวอร์ชันล่าสุดแล้ว)';
+      ndviSeriesError = NDVI_ERRORS[m] || 'ดึงข้อมูลชุดเวลาย้อนหลังไม่สำเร็จ (ตรวจสอบว่าเชื่อมต่อ Vercel /api/satellite-surface หรือยังไม่มีภาพที่เมฆน้อย)';
+      showMsg(ndviSeriesError);
     }
   } finally {
     ndviSeriesBusy = false;
@@ -4091,7 +4934,7 @@ function renderNdviSeriesChart() {
   }).join(' ');
 
   const yTicks = [0.2, 0.4, 0.6, 0.8];
-  const xTicks = [0, 30, 60, 90, vDays].filter((v, idx, arr) => arr.indexOf(v) === idx && v <= xMax);
+  const xTicks = [0, 30, 60, ...(vDays - 90 >= 15 ? [90] : []), vDays].filter((v, idx, arr) => arr.indexOf(v) === idx && v <= xMax);
 
   const actualLine = plotted.map((pt, i) => `${i === 0 ? 'M' : 'L'}${xOf(pt.day).toFixed(1)},${yOf(pt.ndvi).toFixed(1)}`).join(' ');
   const todayLine = currentAge >= 0 && currentAge <= xMax
@@ -4117,9 +4960,14 @@ function renderNdviSeriesChart() {
   `;
 
   if (!plotted.length) {
-    if (badge) { badge.textContent = 'ยังไม่มีจุดข้อมูล'; badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'; }
+    if (badge) {
+      badge.textContent = ndviSeriesError ? 'ดึงข้อมูลไม่สำเร็จ' : 'ยังไม่มีจุดข้อมูล';
+      badge.className = ndviSeriesError
+        ? 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200'
+        : 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+    }
     if (adv && !ndviSeriesBusy) {
-      adv.textContent = 'กดปุ่ม “ดึงกราฟ NDVI ย้อนหลัง” ด้านบน (หรือกดวิเคราะห์แผนที่ NDVI) เพื่อพล็อตค่าสุขภาพข้าวจริงเทียบกับเส้นมาตรฐาน';
+      adv.textContent = ndviSeriesError || 'กดปุ่ม “ดึงกราฟ NDVI ย้อนหลัง” ด้านบน (หรือกดวิเคราะห์แผนที่ NDVI) เพื่อพล็อตค่าสุขภาพข้าวจริงเทียบกับเส้นมาตรฐาน';
     }
     return;
   }
@@ -4164,6 +5012,17 @@ function exportScheduleICS() {
   if (!p) return showMsg('กรุณาเลือกแปลงนาก่อนส่งออกปฏิทิน');
 
   const stages = buildPlotStages(p);
+
+  const photoNoteEl = document.getElementById('checklistPhotoNote');
+  if (photoNoteEl) {
+    const isSensitive = RICE_SENSITIVITY[p.variety] === 'sensitive';
+    if (isSensitive) {
+      photoNoteEl.innerHTML = `<i class="fa-solid fa-sun mr-1.5 text-sky-600"></i><b>พันธุ์ไวต่อช่วงแสง (${escapeHTML(v.name)}):</b> วันออกดอกและเก็บเกี่ยวจริงขึ้นกับช่วงแสงของฤดูนาปี (เช่น พ.ย.) แผนด้านล่างเป็นกรอบอ้างอิงตามอายุ ~${v.days} วัน สามารถสลับเป็น <b>“กำหนดวันเอง”</b> เพื่อปรับวันที่ตามระยะจริงในแปลงได้`;
+      photoNoteEl.classList.remove('hidden');
+    } else {
+      photoNoteEl.classList.add('hidden');
+    }
+  }
   const vName = RICE_V[p.variety]?.name || p.variety;
   const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
   const events = [];
@@ -4187,7 +5046,7 @@ function exportScheduleICS() {
         `SUMMARY:${icsEscape(`[${p.name}] ${cleanTitle}`)}`,
         `DESCRIPTION:${icsEscape(`แปลง: ${p.name} (${vName})\nระยะ: ${s.title}\n${t.info || ''}`)}`,
         'BEGIN:VALARM',
-        'TRIGGER:PT7H',
+        'TRIGGER;RELATED=START:PT7H',
         'ACTION:DISPLAY',
         `DESCRIPTION:${icsEscape(`เตือนงานแปลงนา ${p.name}: ${cleanTitle}`)}`,
         'END:VALARM',
@@ -4212,7 +5071,7 @@ function exportScheduleICS() {
       `SUMMARY:${icsEscape(`[${p.name}] ครบระยะปลอดภัยเก็บเกี่ยว (PHI): ${c.n}`)}`,
       `DESCRIPTION:${icsEscape(`พ่น ${c.n} (${c.t}) เมื่อวันที่ ${c.d} ระยะหยุดก่อนเก็บเกี่ยว ${phiDays} วัน`)}`,
       'BEGIN:VALARM',
-      'TRIGGER:PT7H',
+      'TRIGGER;RELATED=START:PT7H',
       'ACTION:DISPLAY',
       `DESCRIPTION:${icsEscape(`ครบกำหนดระยะปลอดภัยยา ${c.n} ในแปลง ${p.name}`)}`,
       'END:VALARM',
@@ -4233,7 +5092,7 @@ function exportScheduleICS() {
     `X-WR-CALNAME:${icsEscape(`แผนทำนา - ${p.name}`)}`,
     ...events,
     'END:VCALENDAR',
-  ].join('\r\n');
+  ].join('\r\n') + '\r\n';
 
   const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
   const a = document.createElement('a');
@@ -4365,6 +5224,1262 @@ function checkAndFireDailyNotifications(nextTask) {
 }
 
 // ============================================================================
+// Universal Edit Log Modal (Transactions, Water, Chemical, Scouting)
+// ============================================================================
+function openEditLogModal(kind, id) {
+  const p = getP();
+  const modal = document.getElementById('editLogModal');
+  const fields = document.getElementById('editLogFields');
+  const titleEl = document.getElementById('editLogModalTitle');
+  if (!p || !modal || !fields) return;
+
+  const findById = (arr) => (arr || []).find((item) => String(item.id) === String(id));
+  let html = '';
+
+  if (kind === 'trx') {
+    const item = findById(p.trxs);
+    if (!item) return;
+    if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-pen-to-square text-emerald-600"></i>แก้ไขรายการบัญชี';
+    const cat = inferExpenseCategory(item);
+    const catOpts = Object.entries(EXP_CATEGORIES).map(([k, v]) => `<option value="${k}" ${cat === k ? 'selected' : ''}>${escapeHTML(v.label)}</option>`).join('');
+    html = `
+      <div><label class="block text-[10px] font-bold text-slate-500 mb-1">ประเภท</label>
+        <select id="editTrxType" onchange="document.getElementById('editTrxCatWrap').classList.toggle('hidden', this.value !== 'exp')" class="form-input !text-xs">
+          <option value="exp" ${item.t === 'exp' ? 'selected' : ''}>รายจ่าย</option>
+          <option value="inc" ${item.t === 'inc' ? 'selected' : ''}>รายรับ</option>
+        </select>
+      </div>
+      <div id="editTrxCatWrap" class="${item.t === 'inc' ? 'hidden' : ''}"><label class="block text-[10px] font-bold text-slate-500 mb-1">หมวดหมู่รายจ่าย</label>
+        <select id="editTrxCat" class="form-input !text-xs">${catOpts}</select>
+      </div>
+      <div><label class="block text-[10px] font-bold text-slate-500 mb-1">รายการ</label>
+        <input type="text" id="editTrxDesc" required value="${escapeHTML(item.d || '')}" class="form-input !text-xs">
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="block text-[10px] font-bold text-slate-500 mb-1">จำนวนเงิน (฿)</label>
+          <input type="number" id="editTrxAmt" min="1" step="0.01" required value="${Number(item.a) || 0}" class="form-input !text-xs">
+        </div>
+        <div><label class="block text-[10px] font-bold text-slate-500 mb-1">วันที่</label>
+          <input type="date" id="editTrxDate" required value="${isValidISODate(item.dt) ? item.dt : dateISO()}" class="form-input !text-xs">
+        </div>
+      </div>`;
+  } else if (kind === 'water') {
+    const item = findById(p.wLogs);
+    if (!item) return;
+    if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-pen-to-square text-sky-600"></i>แก้ไขบันทึกสภาพน้ำ';
+    const levels = ['ดินแห้งแตก', 'ดินเปียกแฉะ ไม่มีน้ำขัง', 'น้ำขังตื้น 1–5 ซม.', 'น้ำลึกเกิน 5 ซม.'];
+    const baseLevel = levels.find((l) => String(item.l || '').startsWith(l)) || levels[0];
+    const isAltDry = String(item.l || '').includes('แกล้งข้าว');
+    html = `
+      <div><label class="block text-[10px] font-bold text-slate-500 mb-1">ระดับน้ำในแปลง</label>
+        <select id="editWaterLevel" class="form-input !text-xs">${levels.map((l) => `<option value="${escapeHTML(l)}" ${baseLevel === l ? 'selected' : ''}>${escapeHTML(l)}</option>`).join('')}</select>
+      </div>
+      <div><label class="block text-[10px] font-bold text-slate-500 mb-1">วันที่บันทึก</label>
+        <input type="date" id="editWaterDate" required value="${isValidISODate(item.d) ? item.d : dateISO()}" class="form-input !text-xs">
+      </div>
+      <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer pt-1">
+        <input type="checkbox" id="editWaterAltDry" ${isAltDry ? 'checked' : ''} class="w-4 h-4 accent-amber-600">ตั้งใจปล่อยแห้งเพื่อแกล้งข้าว (เฉพาะดินแห้งแตก)
+      </label>`;
+  } else if (kind === 'chem') {
+    const item = findById(p.cLogs);
+    if (!item) return;
+    if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-pen-to-square text-purple-600"></i>แก้ไขประวัติพ่นยา';
+    const types = ['ฮอร์โมน/อาหารเสริม', 'ยาฆ่าหญ้า (วัชพืช)', 'ยาป้องกันโรค/แมลง'];
+    html = `
+      <div><label class="block text-[10px] font-bold text-slate-500 mb-1">ประเภท</label>
+        <select id="editChemType" class="form-input !text-xs">${types.map((t) => `<option value="${escapeHTML(t)}" ${item.t === t ? 'selected' : ''}>${escapeHTML(t)}</option>`).join('')}</select>
+      </div>
+      <div><label class="block text-[10px] font-bold text-slate-500 mb-1">ชื่อสารเคมี</label>
+        <input type="text" id="editChemName" required value="${escapeHTML(item.n || '')}" class="form-input !text-xs">
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="block text-[10px] font-bold text-slate-500 mb-1">วันที่พ่น</label>
+          <input type="date" id="editChemDate" required value="${isValidISODate(item.d) ? item.d : dateISO()}" class="form-input !text-xs">
+        </div>
+        <div><label class="block text-[10px] font-bold text-slate-500 mb-1">ระยะ PHI (วัน)</label>
+          <input type="number" id="editChemPhi" min="0" required value="${Math.max(0, Number(item.p) || 0)}" class="form-input !text-xs">
+        </div>
+      </div>
+      <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer pt-1">
+        <input type="checkbox" id="editChemDrone" ${item.dr ? 'checked' : ''} class="w-4 h-4 accent-purple-600">พ่นด้วยโดรนเกษตร
+      </label>`;
+  } else if (kind === 'scout') {
+    const item = findById(p.scoutLogs);
+    if (!item) return;
+    if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-pen-to-square text-amber-600"></i>แก้ไขผลสำรวจแปลง';
+    html = `
+      <div><label class="block text-[10px] font-bold text-slate-500 mb-1">หมวดหมู่</label>
+        <select id="editScoutCat" class="form-input !text-xs">
+          <option value="disease" ${item.cat === 'disease' ? 'selected' : ''}>โรคข้าว</option>
+          <option value="pest" ${item.cat === 'pest' ? 'selected' : ''}>แมลงศัตรูข้าว</option>
+          <option value="weed" ${item.cat === 'weed' ? 'selected' : ''}>วัชพืช / หอยเชอรี่ / อื่นๆ</option>
+        </select>
+      </div>
+      <div><label class="block text-[10px] font-bold text-slate-500 mb-1">ชนิดโรค / แมลง / สิ่งที่พบ</label>
+        <input type="text" id="editScoutTarget" required value="${escapeHTML(item.target || '')}" class="form-input !text-xs">
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="block text-[10px] font-bold text-slate-500 mb-1">ความรุนแรง</label>
+          <select id="editScoutSev" class="form-input !text-xs">
+            <option value="none" ${item.sev === 'none' ? 'selected' : ''}>ปกติ</option>
+            <option value="low" ${item.sev === 'low' ? 'selected' : ''}>เล็กน้อย (&lt;5%)</option>
+            <option value="med" ${item.sev === 'med' ? 'selected' : ''}>ปานกลาง (5–15%)</option>
+            <option value="high" ${item.sev === 'high' ? 'selected' : ''}>รุนแรง (&gt;15%)</option>
+          </select>
+        </div>
+        <div><label class="block text-[10px] font-bold text-slate-500 mb-1">วันที่สำรวจ</label>
+          <input type="date" id="editScoutDate" required value="${isValidISODate(item.d) ? item.d : dateISO()}" class="form-input !text-xs">
+        </div>
+      </div>
+      <div><label class="block text-[10px] font-bold text-slate-500 mb-1">หมายเหตุ</label>
+        <input type="text" id="editScoutNote" value="${escapeHTML(item.note || '')}" class="form-input !text-xs">
+      </div>`;
+  } else {
+    return;
+  }
+
+  _editLogContext = { kind, id };
+  fields.innerHTML = html;
+  modal.classList.remove('hidden');
+}
+
+function closeEditLogModal() {
+  _editLogContext = null;
+  document.getElementById('editLogModal')?.classList.add('hidden');
+}
+
+function saveEditedLog(e) {
+  e.preventDefault();
+  const p = getP();
+  if (!p || !_editLogContext) return;
+  const { kind, id } = _editLogContext;
+
+  if (kind === 'trx') {
+    const item = (p.trxs || []).find((x) => String(x.id) === String(id));
+    if (!item) return;
+    const type = document.getElementById('editTrxType').value === 'inc' ? 'inc' : 'exp';
+    const desc = document.getElementById('editTrxDesc').value.trim();
+    const amt = Number(document.getElementById('editTrxAmt').value);
+    const dt = document.getElementById('editTrxDate').value;
+    if (!desc) return showMsg('กรุณากรอกรายละเอียดรายการ');
+    if (!(amt > 0)) return showMsg('กรุณากรอกจำนวนเงินให้ถูกต้อง');
+    item.t = type;
+    item.cat = type === 'exp' ? (document.getElementById('editTrxCat')?.value || 'other') : 'income';
+    item.d = desc;
+    item.a = amt;
+    if (isValidISODate(dt)) item.dt = dt;
+  } else if (kind === 'water') {
+    const item = (p.wLogs || []).find((x) => String(x.id) === String(id));
+    if (!item) return;
+    const lvl = document.getElementById('editWaterLevel').value;
+    const altDry = document.getElementById('editWaterAltDry').checked && lvl.includes('แห้ง');
+    const dt = document.getElementById('editWaterDate').value;
+    item.l = lvl + (altDry ? ' (แกล้งข้าว)' : '');
+    if (isValidISODate(dt)) item.d = dt;
+  } else if (kind === 'chem') {
+    const item = (p.cLogs || []).find((x) => String(x.id) === String(id));
+    if (!item) return;
+    const name = document.getElementById('editChemName').value.trim();
+    const dt = document.getElementById('editChemDate').value;
+    if (!name) return showMsg('กรุณากรอกชื่อสารเคมี');
+    item.t = document.getElementById('editChemType').value;
+    item.n = name;
+    item.p = Math.max(0, parseInt(document.getElementById('editChemPhi').value, 10) || 0);
+    item.dr = document.getElementById('editChemDrone').checked;
+    if (isValidISODate(dt)) item.d = dt;
+  } else if (kind === 'scout') {
+    const item = (p.scoutLogs || []).find((x) => String(x.id) === String(id));
+    if (!item) return;
+    const target = document.getElementById('editScoutTarget').value.trim();
+    const dt = document.getElementById('editScoutDate').value;
+    if (!target) return showMsg('กรุณากรอกชื่ออาการที่พบ');
+    item.cat = document.getElementById('editScoutCat').value;
+    item.target = target;
+    item.sev = document.getElementById('editScoutSev').value;
+    item.note = document.getElementById('editScoutNote').value.trim();
+    if (isValidISODate(dt)) item.d = dt;
+  }
+
+  closeEditLogModal();
+  save(true);
+  showMsg('บันทึกการแก้ไขเรียบร้อยแล้ว');
+}
+
+// ============================================================================
+// Excel (.csv) Accounting Export & Printable PDF Season Report
+// ============================================================================
+function csvEscape(v) {
+  const s = String(v ?? '');
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function buildAccountingCSV(p) {
+  const rai = totalRai(p);
+  const v = RICE_V[p.variety] || { name: p.variety || 'ไม่ระบุ', days: 120 };
+  const exp = (p.trxs || []).filter((x) => x.t === 'exp').reduce((s, x) => s + (Number(x.a) || 0), 0);
+  const inc = (p.trxs || []).filter((x) => x.t === 'inc').reduce((s, x) => s + (Number(x.a) || 0), 0);
+  const net = inc - exp;
+
+  const rows = [
+    ['รายงานบัญชีต้นทุน-กำไรแปลงนา (Smart Rice Farm)'],
+    ['ชื่อแปลง', p.name, 'พันธุ์ข้าว', v.name, 'พื้นที่ (ไร่)', fmtNum(rai, 2), 'วันหว่าน', p.sowDate],
+    ['รวมรายจ่าย (บาท)', exp, 'รวมรายรับ (บาท)', inc, 'กำไรสุทธิ (บาท)', net, 'กำไร/ไร่ (บาท)', rai > 0 ? Math.round(net / rai) : 0],
+    [],
+    ['วันที่', 'ประเภท', 'หมวดหมู่', 'รายการ', 'จำนวนเงิน (บาท)'],
+  ];
+
+  (p.trxs || []).forEach((x) => {
+    const isInc = x.t === 'inc';
+    const catLabel = isInc ? 'รายรับ' : (EXP_CATEGORIES[inferExpenseCategory(x)]?.label || 'อื่นๆ');
+    rows.push([x.dt || '', isInc ? 'รายรับ' : 'รายจ่าย', catLabel, x.d || '', isInc ? Number(x.a) || 0 : -(Number(x.a) || 0)]);
+  });
+
+  if (Array.isArray(p.seasonHistory) && p.seasonHistory.length) {
+    rows.push([], ['ประวัติฤดูปลูกย้อนหลัง']);
+    rows.push(['ฤดูปลูก', 'พันธุ์ข้าว', 'วันปลูก', 'วันเก็บเกี่ยว', 'อายุจริง (วัน)', 'พื้นที่ (ไร่)', 'ต้นทุนรวม (บาท)', 'รายรับรวม (บาท)', 'กำไรสุทธิ (บาท)', 'ผลผลิต (กก.)']);
+    p.seasonHistory.forEach((s) => {
+      rows.push([s.label, s.varietyName || s.variety, s.sowDate, s.endDate, s.actualDays || '', s.rai, s.totalExp, s.totalInc, s.netProfit, s.yieldKg || 0]);
+    });
+  }
+
+  return '\uFEFF' + rows.map((r) => r.map(csvEscape).join(',')).join('\r\n') + '\r\n';
+}
+
+function exportAccountingCSV() {
+  const p = getP();
+  if (!p) return showMsg('ยังไม่มีแปลงนาสำหรับส่งออก');
+  try {
+    const csv = buildAccountingCSV(p);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `smart-farm-accounting-${(p.name || 'plot').replace(/[^\w\u0E00-\u0E7F-]+/g, '_')}-${dateISO()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    showMsg('ส่งออกไฟล์ Excel (.csv) เรียบร้อยแล้ว');
+  } catch (err) {
+    console.error(err);
+    showMsg('ส่งออกไฟล์ CSV ไม่สำเร็จ');
+  }
+}
+
+function printSeasonReport() {
+  const p = getP();
+  const view = document.getElementById('printReportView');
+  if (!p || !view) return showMsg('ยังไม่มีข้อมูลแปลงสำหรับพิมพ์รายงาน');
+
+  const rai = totalRai(p);
+  const v = RICE_V[p.variety] || { name: p.variety || 'ไม่ระบุ', days: 120 };
+  const age = Math.max(0, calendarDayDiff(p.sowDate, dateISO()) ?? 0);
+  const exp = (p.trxs || []).filter((x) => x.t === 'exp').reduce((s, x) => s + (Number(x.a) || 0), 0);
+  const inc = (p.trxs || []).filter((x) => x.t === 'inc').reduce((s, x) => s + (Number(x.a) || 0), 0);
+  const net = inc - exp;
+
+  const trxRows = (p.trxs || []).map((x) => {
+    const isInc = x.t === 'inc';
+    const catLabel = isInc ? 'รายรับ' : (EXP_CATEGORIES[inferExpenseCategory(x)]?.label || 'อื่นๆ');
+    return `<tr><td>${escapeHTML(x.dt || '')}</td><td>${isInc ? 'รายรับ' : 'รายจ่าย'}</td><td>${escapeHTML(catLabel)}</td><td>${escapeHTML(x.d || '')}</td><td style="text-align:right;font-weight:700">${isInc ? '+' : '-'}${Number(x.a || 0).toLocaleString('th-TH')} ฿</td></tr>`;
+  }).join('') || '<tr><td colspan="5" style="text-align:center;color:#64748b">ยังไม่มีรายการบัญชีในรอบนี้</td></tr>';
+
+  const chemRows = (p.cLogs || []).map((c) => {
+    const safeDate = addD(c.d, Number(c.p) || 0);
+    return `<tr><td>${escapeHTML(c.d)}</td><td>${escapeHTML(c.t)}</td><td>${escapeHTML(c.n)}${c.dr ? ' (โดรน)' : ''}</td><td>${Number(c.p) || 0} วัน</td><td>${fmtD(safeDate)}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" style="text-align:center;color:#64748b">ไม่มีประวัติการพ่นสารเคมีในรอบนี้</td></tr>';
+
+  const seasonRows = (p.seasonHistory || []).map((s) =>
+    `<tr><td>${escapeHTML(s.label)}</td><td>${escapeHTML(s.varietyName || s.variety)}</td><td>${escapeHTML(s.sowDate)} – ${escapeHTML(s.endDate)}</td><td style="text-align:right">${Number(s.totalExp || 0).toLocaleString('th-TH')}</td><td style="text-align:right">${Number(s.totalInc || 0).toLocaleString('th-TH')}</td><td style="text-align:right;font-weight:700">${Number(s.netProfit || 0).toLocaleString('th-TH')}</td><td style="text-align:right">${s.yieldKg > 0 ? Number(s.yieldKg).toLocaleString('th-TH') : '—'}</td></tr>`
+  ).join('');
+
+  view.innerHTML = `
+    <div style="font-family:'Prompt',sans-serif;max-width:820px;margin:0 auto;padding:12px;">
+      <div style="border-bottom:2px solid #158059;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;">
+        <div>
+          <h1 style="font-size:18px;font-weight:800;margin:0;color:#116647;">รายงานสรุปแปลงนา · Smart Rice Farm</h1>
+          <div style="font-size:12px;color:#475569;margin-top:4px;">แปลง: <b>${escapeHTML(p.name)}</b> · พันธุ์: <b>${escapeHTML(v.name)}</b> · พื้นที่: <b>${p.rai} ไร่ ${p.ngan} งาน ${p.wah} ตร.ว. (${fmtNum(rai, 2)} ไร่)</b></div>
+        </div>
+        <div style="text-align:right;font-size:11px;color:#64748b;">
+          <div>พิมพ์เมื่อ: ${escapeHTML(dateISO())}</div>
+          <div>วันหว่าน: ${escapeHTML(p.sowDate)} (อายุ ${age} วัน)</div>
+        </div>
+      </div>
+
+      <div class="print-section">
+        <h2 style="font-size:13px;font-weight:800;margin:0 0 6px;">1. สรุปผลประกอบการรอบปัจจุบัน</h2>
+        <table class="print-table">
+          <tr><th>รวมรายจ่าย</th><th>รวมรายรับ</th><th>กำไรสุทธิ</th><th>ต้นทุนเฉลี่ย/ไร่</th><th>กำไรเฉลี่ย/ไร่</th><th>ค่า pH ดิน</th></tr>
+          <tr>
+            <td>${exp.toLocaleString('th-TH')} ฿</td>
+            <td>${inc.toLocaleString('th-TH')} ฿</td>
+            <td style="font-weight:800">${net.toLocaleString('th-TH')} ฿</td>
+            <td>${(rai > 0 ? Math.round(exp / rai) : 0).toLocaleString('th-TH')} ฿</td>
+            <td>${(rai > 0 ? Math.round(net / rai) : 0).toLocaleString('th-TH')} ฿</td>
+            <td>${p.soilPh != null ? Number(p.soilPh).toFixed(1) : 'ยังไม่ระบุ'}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="print-section">
+        <h2 style="font-size:13px;font-weight:800;margin:0 0 6px;">2. รายการบัญชีรายรับ–รายจ่าย (${(p.trxs || []).length} รายการ)</h2>
+        <table class="print-table">
+          <thead><tr><th>วันที่</th><th>ประเภท</th><th>หมวดหมู่</th><th>รายการ</th><th style="text-align:right">จำนวนเงิน</th></tr></thead>
+          <tbody>${trxRows}</tbody>
+        </table>
+      </div>
+
+      <div class="print-section">
+        <h2 style="font-size:13px;font-weight:800;margin:0 0 6px;">3. ประวัติการพ่นสารเคมีและระยะปลอดภัยก่อนเก็บเกี่ยว (PHI)</h2>
+        <table class="print-table">
+          <thead><tr><th>วันที่พ่น</th><th>ประเภท</th><th>ชื่อสาร</th><th>ระยะ PHI</th><th>วันครบกำหนดปลอดภัย</th></tr></thead>
+          <tbody>${chemRows}</tbody>
+        </table>
+      </div>
+
+      ${seasonRows ? `<div class="print-section">
+        <h2 style="font-size:13px;font-weight:800;margin:0 0 6px;">4. ประวัติเปรียบเทียบหลายฤดูปลูก</h2>
+        <table class="print-table">
+          <thead><tr><th>ฤดูปลูก</th><th>พันธุ์</th><th>ช่วงปลูก</th><th style="text-align:right">ต้นทุน (฿)</th><th style="text-align:right">รายรับ (฿)</th><th style="text-align:right">กำไร (฿)</th><th style="text-align:right">ผลผลิต (กก.)</th></tr></thead>
+          <tbody>${seasonRows}</tbody>
+        </table>
+      </div>` : ''}
+    </div>
+  `;
+
+  window.print();
+}
+
+// ============================================================================
+// PWA Service Worker, Install Prompt & Online Auto-Sync
+// ============================================================================
+function registerServiceWorker() {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  const proto = typeof location !== 'undefined' ? location.protocol : '';
+  const host = typeof location !== 'undefined' ? location.hostname : '';
+  if (proto !== 'https:' && host !== 'localhost' && host !== '127.0.0.1') return;
+  navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW register skipped:', err));
+}
+
+async function promptPwaInstall() {
+  if (!deferredInstallPrompt) {
+    showMsg('สามารถติดตั้งผ่านเมนูเบราว์เซอร์ > เพิ่มลงหน้าจอหลัก');
+    return;
+  }
+  deferredInstallPrompt.prompt();
+  try {
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice?.outcome === 'accepted') showMsg('กำลังติดตั้งแอปลงอุปกรณ์...');
+  } catch {}
+  deferredInstallPrompt = null;
+  document.getElementById('pwaInstallBtn')?.classList.add('hidden');
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('pwaInstallBtn')?.classList.remove('hidden');
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  document.getElementById('pwaInstallBtn')?.classList.add('hidden');
+  showMsg('ติดตั้งแอป Smart Rice Farm เรียบร้อยแล้ว');
+});
+
+window.addEventListener('online', () => {
+  updateOnlineStatusUI();
+  if (currentUser && pendingCloudSync && db) {
+    if (cloudReady) {
+      syncCloud();
+      showMsg('กลับมาออนไลน์แล้ว กำลังซิงก์ข้อมูลขึ้นคลาวด์...');
+    } else {
+      setCloudStatus('ออนไลน์แล้ว · กดซิงก์ข้อมูลในแท็บตั้งค่า', 'busy');
+    }
+  }
+});
+
+window.addEventListener('offline', () => {
+  updateOnlineStatusUI();
+  showMsg('โหมดออฟไลน์: ข้อมูลที่บันทึกจะเก็บไว้ในเครื่องก่อนและซิงก์เมื่อมีเน็ต');
+});
+
+// ============================================================================
+// Historical Season Weather Since Sowing (Open-Meteo Archive API)
+// ============================================================================
+function renderSeasonWeather() {
+  const badge = document.getElementById('seasonWeatherBadge');
+  const rainEl = document.getElementById('seasonRainSum');
+  const hotEl = document.getElementById('seasonHotDays');
+  const maxEl = document.getElementById('seasonMaxTemp');
+  const alertEl = document.getElementById('seasonWeatherAlert');
+  const noteEl = document.getElementById('seasonWeatherNote');
+  const p = getP();
+  const loc = weatherCoordinates();
+  const set = (el, val) => { if (el) el.textContent = val; };
+
+  if (!p || !loc.pinned) {
+    set(rainEl, '—'); set(hotEl, '—'); set(maxEl, '—');
+    if (badge) { badge.textContent = 'รอพิกัดแปลง'; badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'; }
+    if (alertEl) alertEl.classList.add('hidden');
+    if (noteEl) noteEl.textContent = 'ปักหมุดแปลงก่อนเพื่อสรุปฝนสะสมและวันร้อนจัดตั้งแต่วันหว่าน';
+    return;
+  }
+
+  const yesterdayISO = dateISO(addD(dateISO(), -1));
+  if (!isValidISODate(p.sowDate) || p.sowDate > yesterdayISO) {
+    set(rainEl, '0 มม.'); set(hotEl, '0 วัน'); set(maxEl, '—');
+    if (badge) { badge.textContent = 'เพิ่งเริ่มปลูก'; badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'; }
+    if (alertEl) alertEl.classList.add('hidden');
+    if (noteEl) noteEl.textContent = 'ยังไม่ครบ 1 วันหลังหว่าน ระบบจะสรุปอากาศจริงสะสมตั้งแต่วันพรุ่งนี้';
+    return;
+  }
+
+  if (!seasonWeatherData || !seasonWeatherData.daily?.time?.length) {
+    set(rainEl, '—'); set(hotEl, '—'); set(maxEl, '—');
+    if (badge) { badge.textContent = seasonWeatherBusy ? 'กำลังโหลด...' : 'ยังไม่มีข้อมูล'; badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'; }
+    if (alertEl) alertEl.classList.add('hidden');
+    if (noteEl) noteEl.textContent = seasonWeatherBusy ? 'กำลังดึงอากาศย้อนหลังจริงจาก Open-Meteo Archive...' : 'ยังโหลดข้อมูลย้อนหลังไม่สำเร็จ (อาจออฟไลน์)';
+    return;
+  }
+
+  const d = seasonWeatherData.daily;
+  const times = d.time || [];
+  let rainSum = 0;
+  let rainyDays = 0;
+  let hotDays = 0;
+  let maxT = -Infinity;
+  let floweringHotDays = 0;
+
+  const v = RICE_V[p.variety] || { days: 120 };
+  const headingDay = Math.max(65, (Number(v.days) || 120) - 30);
+
+  times.forEach((dt, i) => {
+    const rain = Number(d.precipitation_sum?.[i]);
+    const tmax = Number(d.temperature_2m_max?.[i]);
+    if (Number.isFinite(rain)) {
+      rainSum += rain;
+      if (rain >= 1) rainyDays++;
+    }
+    if (Number.isFinite(tmax)) {
+      if (tmax > maxT) maxT = tmax;
+      if (tmax >= 35) {
+        hotDays++;
+        const dayAge = calendarDayDiff(p.sowDate, dt);
+        if (dayAge !== null && dayAge >= headingDay - 3 && dayAge <= headingDay + 14) {
+          floweringHotDays++;
+        }
+      }
+    }
+  });
+
+  set(rainEl, `${fmtNum(rainSum, 0)} มม.`);
+  set(hotEl, `${hotDays} วัน`);
+  set(maxEl, Number.isFinite(maxT) ? `${fmtNum(maxT, 1)}°C` : '—');
+  if (badge) {
+    badge.textContent = `${times.length} วันย้อนหลัง`;
+    badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200';
+  }
+  if (noteEl) {
+    noteEl.textContent = `ช่วง ${times[0]} ถึง ${times[times.length - 1]} · วันฝนตก (≥1 มม.) ${rainyDays} วัน · ข้อมูลจริงจาก Open-Meteo Historical API`;
+  }
+
+  if (alertEl) {
+    if (floweringHotDays > 0) {
+      alertEl.className = 'mt-2 rounded-xl border p-2.5 text-[11px] leading-relaxed bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200';
+      alertEl.innerHTML = `<i class="fa-solid fa-fire mr-1.5 text-rose-600"></i><b>พบอากาศร้อนจัดช่วงออกดอก (${floweringHotDays} วัน ≥35°C):</b> อุณหภูมิสูงช่วงดอกบานเพิ่มความเสี่ยงเมล็ดลีบ ควรรักษาระดับน้ำขัง 3–5 ซม. เพื่อช่วยลดอุณหภูมิในทรงพุ่ม`;
+      alertEl.classList.remove('hidden');
+    } else {
+      alertEl.classList.add('hidden');
+    }
+  }
+}
+
+async function refreshSeasonWeather(force = false) {
+  const p = getP();
+  const loc = weatherCoordinates();
+  const yesterdayISO = dateISO(addD(dateISO(), -1));
+  if (!p || !loc.pinned || !isValidISODate(p.sowDate) || p.sowDate > yesterdayISO) {
+    seasonWeatherData = null;
+    seasonWeatherKey = '';
+    seasonWeatherBusy = false;
+    renderSeasonWeather();
+    return;
+  }
+
+  const maxBackISO = dateISO(addD(yesterdayISO, -180));
+  const startDate = p.sowDate < maxBackISO ? maxBackISO : p.sowDate;
+  const key = `${loc.lat.toFixed(4)},${loc.lng.toFixed(4)}|${startDate}|${yesterdayISO}`;
+  if (seasonWeatherBusy || (!force && seasonWeatherKey === key && seasonWeatherData)) {
+    renderSeasonWeather();
+    return;
+  }
+
+  seasonWeatherKey = key;
+  seasonWeatherBusy = true;
+  seasonWeatherData = null;
+  renderSeasonWeather();
+
+  try {
+    const url = new URL('https://archive-api.open-meteo.com/v1/archive');
+    url.searchParams.set('latitude', String(loc.lat));
+    url.searchParams.set('longitude', String(loc.lng));
+    url.searchParams.set('start_date', startDate);
+    url.searchParams.set('end_date', yesterdayISO);
+    url.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,precipitation_sum');
+    url.searchParams.set('timezone', 'Asia/Bangkok');
+
+    const res = await fetch(url.toString(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('Archive API HTTP ' + res.status);
+    const data = await res.json();
+    if (!data?.daily?.time?.length) throw new Error('Archive data empty');
+    if (seasonWeatherKey === key) seasonWeatherData = data;
+  } catch (err) {
+    console.warn('Historical season weather failed:', err);
+    if (seasonWeatherKey === key) seasonWeatherData = null;
+  } finally {
+    seasonWeatherBusy = false;
+    renderSeasonWeather();
+  }
+}
+
+// ============================================================================
+// Weather-Based Rice Blast Risk Indicator (Not a Clinical Diagnosis)
+// ============================================================================
+function renderBlastRiskIndicator() {
+  const badge = document.getElementById('blastRiskBadge');
+  const detail = document.getElementById('blastRiskDetail');
+  if (!badge || !detail) return;
+  const loc = weatherCoordinates();
+  const h = weatherData?.hourly;
+  const daily = weatherData?.daily;
+
+  if (!loc.pinned || !h?.time?.length || !daily?.time?.length) {
+    badge.textContent = loc.pinned ? 'รอพยากรณ์' : 'รอพิกัด';
+    badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300';
+    detail.textContent = loc.pinned ? 'รอข้อมูลพยากรณ์รายชั่วโมงเพื่อประเมินความเสี่ยงโรคไหม้' : 'ปักหมุดแปลงก่อนเพื่อดูตัวชี้ความเสี่ยงโรคไหม้จากอากาศ';
+    return;
+  }
+
+  // Analyze next 72 hours (3 days) per Thai Rice Dept blast favorability:
+  // Cool nights (20-25°C), high relative humidity (>=85%), prolonged leaf wetness (>10 consecutive hrs), drizzle/fog
+  const limitHrs = Math.min(72, h.time.length);
+  let maxWetStreak = 0;
+  let curWetStreak = 0;
+  let humidHrs = 0;
+  let coolNightDays = 0;
+
+  for (let i = 0; i < limitHrs; i++) {
+    const rh = Number(h.relative_humidity_2m?.[i]);
+    const rain = Number(h.precipitation?.[i]) || 0;
+    const code = Number(h.weather_code?.[i]);
+    const isWet = (Number.isFinite(rh) && rh >= 85) || rain >= 0.1 || [45, 48, 51, 53, 55, 61, 63, 65].includes(code);
+    if (isWet) {
+      humidHrs++;
+      curWetStreak++;
+      if (curWetStreak > maxWetStreak) maxWetStreak = curWetStreak;
+    } else {
+      curWetStreak = 0;
+    }
+  }
+
+  const checkDays = Math.min(3, daily.time.length);
+  for (let i = 0; i < checkDays; i++) {
+    const tmin = Number(daily.temperature_2m_min?.[i]);
+    if (Number.isFinite(tmin) && tmin >= 18 && tmin <= 25.5) coolNightDays++;
+  }
+
+  // Cross-check with plot LCC (high nitrogen level 4-5) & recent blast scouting
+  const p = getP();
+  const latestLcc = Array.isArray(p?.lccLogs) && p.lccLogs.length ? p.lccLogs[p.lccLogs.length - 1] : null;
+  const highN = latestLcc && Number(latestLcc.level) >= 4;
+  const recentThreat = getRecentHighRiskScout(p);
+  const blastLogged = recentThreat && String(recentThreat.target || '').includes('ไหม้');
+
+  let score = 0;
+  if (maxWetStreak >= 10) score += 2;
+  else if (maxWetStreak >= 6) score += 1;
+  if (coolNightDays >= 2) score += 2;
+  else if (coolNightDays >= 1) score += 1;
+  if (humidHrs >= 36) score += 1;
+  if (highN) score += 1;
+  if (blastLogged) score += 2;
+
+  const level = score >= 5 ? 'high' : score >= 3 ? 'med' : 'low';
+  const meta = {
+    high: { label: 'เสี่ยงสูง (ตัวชี้จากอากาศ)', cls: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200', tip: 'อากาศเอื้อต่อสปอร์โรคไหม้สูง ควรเดินตรวจใบและคอรวงในแปลงจริงทันที งดใส่ยูเรียเพิ่มจนกว่าจะตรวจยืนยัน' },
+    med: { label: 'เสี่ยงปานกลาง', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200', tip: 'มีความชื้นและอากาศเย็นกลางคืนพอเหมาะ ควรเดินสำรวจหาแผลรูปตาตามขอบแปลงทุก 5–7 วัน' },
+    low: { label: 'เสี่ยงต่ำ', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200', tip: 'สภาพอากาศ 3 วันนี้ไม่เอื้อต่อการระบาดหนัก แต่ยังควรตรวจแปลงตามรอบปกติ' },
+  }[level];
+
+  badge.textContent = meta.label;
+  badge.className = 'text-[10px] font-bold rounded-full px-2.5 py-0.5 ' + meta.cls;
+  detail.innerHTML = `
+    <div>${escapeHTML(meta.tip)}</div>
+    <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+      ปัจจัย 3 วัน: คืนเย็น (18–25°C) <b>${coolNightDays} คืน</b> · ใบชื้น/ชื้นสูงต่อเนื่องสูงสุด <b>${maxWetStreak} ชม.</b>${highN ? ' · <span class="text-amber-700 dark:text-amber-300 font-bold">สีใบเขียวเข้ม (LCC ≥4)</span>' : ''}
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-2 mt-1.5 text-[10px]">
+      <span class="text-slate-400">* เป็นเพียงตัวชี้ความเสี่ยงจากอากาศ ไม่ใช่การวินิจฉัยโรค</span>
+      <button type="button" onclick="switchTab('water');setTimeout(()=>document.getElementById('scoutingCard')?.scrollIntoView({behavior:'smooth'}),150)" class="font-extrabold text-emerald-700 dark:text-emerald-300 hover:underline">บันทึกสำรวจแปลง →</button>
+    </div>
+  `;
+}
+
+// ============================================================================
+// AWD Field Water Tube Logger (IRRI / Thai Rice Department -15 cm Threshold)
+// ============================================================================
+function evaluateAwdLevel(cmVal, plot = getP()) {
+  const cm = Number(cmVal);
+  const v = plot ? (RICE_V[plot.variety] || { days: 120 }) : { days: 120 };
+  const D = Number(v.days) || 120;
+  const age = plot && isValidISODate(plot.sowDate) ? Math.max(0, calendarDayDiff(plot.sowDate, dateISO()) ?? 0) : 30;
+  const remaining = Math.max(0, D - age);
+  const headingDay = Math.max(65, D - 30);
+  const drainWindow = plot?.soilType === 'clay' ? 12 : 10;
+
+  // Critical flowering / booting window (Rice Dept: DO NOT dry from booting through ~2 weeks after flowering)
+  if (age >= headingDay - 14 && age <= headingDay + 14) {
+    if (cm < 2) {
+      return {
+        tone: 'rose',
+        title: 'ห้ามปล่อยแห้งช่วงตั้งท้อง–ออกดอก!',
+        text: `ข้าวอายุ ${age} วัน อยู่ในช่วงตั้งท้อง/ออกดอก (วิกฤตต่อเมล็ดลีบ) ระดับน้ำ ${cm} ซม. ต่ำเกินไป ควรสูบน้ำเข้าให้ขังตื้น +3 ถึง +5 ซม. ทันที`,
+      };
+    }
+    return {
+      tone: 'green',
+      title: 'ระดับน้ำเหมาะสำหรับช่วงตั้งท้อง–ออกดอก',
+      text: `ข้าวอายุ ${age} วัน มีน้ำขัง +${cm} ซม. รักษาระดับน้ำ +3 ถึง +5 ซม. ต่อเนื่องจนพ้นหลังออกดอก 2 สัปดาห์`,
+    };
+  }
+
+  if (age <= 14) {
+    return cm < 0
+      ? { tone: 'amber', title: 'ระยะต้นกล้า (1–14 วัน) — อย่าปล่อยดินแห้งแตกระแหง', text: `ระดับน้ำ ${cm} ซม. ช่วงกล้าอ่อนควรรักษาดินชื้นหมาดถึงน้ำขังตื้น +1 ถึง +3 ซม. ยังไม่ควรทำเปียกสลับแห้งลึก` }
+      : { tone: 'green', title: 'ระยะต้นกล้า — น้ำเหมาะสม', text: `ระดับน้ำ +${cm} ซม. ระวังอย่าให้น้ำลึกเกินยอดข้าวอ่อน` };
+  }
+
+  if (remaining <= drainWindow) {
+    return cm > 0
+      ? { tone: 'amber', title: `ใกล้เก็บเกี่ยว (อีก ${remaining} วัน) — ควรระบายน้ำออก`, text: `ระดับน้ำยังอยู่เหนือดิน +${cm} ซม. กรมการข้าวแนะนำระบายน้ำออกก่อนเกี่ยว 7–14 วันเพื่อให้สุกสม่ำเสมอและรถเกี่ยวลงได้` }
+      : { tone: 'green', title: 'พร้อมเก็บเกี่ยว — แปลงระบายน้ำแล้ว', text: `ระดับน้ำอยู่ที่ ${cm} ซม. เหมาะกับการเตรียมเก็บเกี่ยว` };
+  }
+
+  // Standard AWD window (vegetative / tillering / grain-filling before drainage)
+  if (cm <= -15) {
+    return {
+      tone: 'rose',
+      title: 'ถึงเกณฑ์ -15 ซม. แล้ว — ควรสูบน้ำเข้า +5 ซม.',
+      text: `ระดับน้ำในท่อลดลงถึง ${cm} ซม. ใต้ผิวดิน (ถึงเกณฑ์ปลอดภัย IRRI/กรมการข้าว) ควรสูบน้ำเข้าแปลงให้สูงประมาณ +5 ซม. เหนือผิวดิน`,
+    };
+  }
+  if (cm <= -10) {
+    return {
+      tone: 'amber',
+      title: 'ใกล้ถึงเกณฑ์ (-10 ถึง -14 ซม.) — เตรียมสูบน้ำเข้า',
+      text: `ระดับน้ำอยู่ที่ ${cm} ซม. ใต้ผิวดิน เตรียมความพร้อมสูบน้ำใน 1–2 วัน (หรือสูบเข้าทันทีหากพยากรณ์ไม่มีฝน)`,
+    };
+  }
+  if (cm <= 5) {
+    return {
+      tone: 'green',
+      title: 'อยู่ในช่วงเปียกสลับแห้ง (AWD) ที่เหมาะสม',
+      text: `ระดับน้ำ ${cm >= 0 ? '+' : ''}${cm} ซม. ยังไม่ต้องสูบน้ำเพิ่ม ปล่อยให้น้ำลดลงตามธรรมชาติจนใกล้ -15 ซม. เพื่อประหยัดน้ำและให้รากรับอากาศ`,
+    };
+  }
+  return {
+    tone: 'sky',
+    title: 'น้ำขังค่อนข้างลึก (>5 ซม.)',
+    text: `ระดับน้ำ +${cm} ซม. เหนือผิวดิน งดสูบน้ำเพิ่มและตรวจคันนาหากมีฝนหนัก เพื่อไม่ให้ข้าวแตกกอน้อยลง`,
+  };
+}
+
+function syncAwdInput(val) {
+  const n = Math.max(-20, Math.min(15, Number(val) || 0));
+  _awdCmCurrent = n;
+  const slider = document.getElementById('awdCmSlider');
+  const input = document.getElementById('awdCmInput');
+  const fill = document.getElementById('awdWaterFill');
+  const readout = document.getElementById('awdCurrentReadout');
+  const box = document.getElementById('awdDecisionBox');
+
+  if (slider) slider.value = String(Math.max(-20, Math.min(10, n)));
+  if (input && document.activeElement !== input) input.value = String(n);
+  if (fill) {
+    // Tube spans -20 (0%) to +10 (100%)
+    const pct = Math.max(0, Math.min(100, ((n + 20) / 30) * 100));
+    fill.style.height = pct + '%';
+  }
+  if (readout) {
+    readout.textContent = n > 0 ? `+${n} ซม. (เหนือผิวดิน)` : n === 0 ? '0 ซม. (ระดับผิวดิน)' : `${n} ซม. (ใต้ผิวดิน)`;
+  }
+  if (box) {
+    const ev = evaluateAwdLevel(n, getP());
+    const tones = {
+      rose: 'bg-rose-50 dark:bg-rose-950/35 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200',
+      amber: 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200',
+      green: 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200',
+      sky: 'bg-sky-50 dark:bg-sky-950/35 border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-200',
+    };
+    box.className = 'rounded-xl border p-2.5 text-[11px] leading-relaxed ' + (tones[ev.tone] || tones.green);
+    box.innerHTML = `<div class="font-extrabold mb-0.5">${escapeHTML(ev.title)}</div><div>${escapeHTML(ev.text)}</div>`;
+  }
+}
+
+function saveAwdLog() {
+  const p = getP();
+  if (!p) return;
+  const cm = Math.max(-20, Math.min(15, Number(document.getElementById('awdCmInput')?.value ?? _awdCmCurrent) || 0));
+  const ev = evaluateAwdLevel(cm, p);
+  p.awdLogs = Array.isArray(p.awdLogs) ? p.awdLogs : [];
+  p.awdLogs.push({
+    id: Date.now(),
+    cm,
+    d: dateISO(),
+    status: ev.title,
+  });
+  save();
+  showMsg(`บันทึกระดับน้ำในท่อ AWD (${cm >= 0 ? '+' : ''}${cm} ซม.) แล้ว`);
+}
+
+function deleteAwdLog(id) {
+  const p = getP();
+  if (!p) return;
+  openConfirmModal({
+    title: 'ลบประวัติท่อวัดน้ำ AWD?',
+    message: 'ต้องการลบรายการวัดระดับน้ำในท่อนี้หรือไม่?',
+    confirmText: 'ลบรายการ',
+    danger: true,
+    onConfirm: () => {
+      p.awdLogs = (p.awdLogs || []).filter((x) => String(x.id) !== String(id));
+      save(true);
+      showMsg('ลบประวัติท่อวัดน้ำแล้ว');
+    },
+  });
+}
+
+function renderAwdModule() {
+  const p = getP();
+  if (!p) return;
+  const logs = Array.isArray(p.awdLogs) ? p.awdLogs : [];
+  const last = logs.length ? logs[logs.length - 1] : null;
+  if (last && document.activeElement !== document.getElementById('awdCmInput')) {
+    syncAwdInput(last.cm);
+  } else {
+    syncAwdInput(_awdCmCurrent);
+  }
+
+  const listEl = document.getElementById('awdHistoryList');
+  if (!listEl) return;
+  listEl.innerHTML = logs.slice().reverse().slice(0, 12).map((x) => {
+    const cm = Number(x.cm) || 0;
+    const pillCls = cm <= -15
+      ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300'
+      : cm <= -10
+        ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+        : 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-300';
+    return `<div class="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700/80 rounded-xl p-2.5 flex justify-between items-center gap-2 text-xs">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="px-2.5 py-1 rounded-lg font-black text-[11px] shrink-0 ${pillCls}">${cm > 0 ? '+' : ''}${cm} ซม.</span>
+        <div class="min-w-0">
+          <div class="font-bold truncate">${escapeHTML(x.status || 'วัดระดับน้ำในท่อ')}</div>
+          <div class="text-[10px] text-slate-400">${escapeHTML(x.d)}</div>
+        </div>
+      </div>
+      <button type="button" onclick="deleteAwdLog(${Number(x.id)})" title="ลบรายการ" class="icon-action-btn danger shrink-0"><i class="fa-solid fa-trash-can text-[11px]"></i></button>
+    </div>`;
+  }).join('') || '<div class="text-slate-400 text-xs text-center py-2">ยังไม่มีประวัติการวัดท่อ AWD</div>';
+}
+
+// ============================================================================
+// Rice Moisture & Milling Price Calculator (Exact 15% Dry-Matter Standard)
+// ============================================================================
+function calcMoistureMetrics(wetKg, actualPct, basePriceTon, deductPerPct, dryCostTon = 0) {
+  const wet = Math.max(0, Number(wetKg) || 0);
+  const m = Math.max(5, Math.min(45, Number(actualPct) || 15));
+  const baseTon = Math.max(0, Number(basePriceTon) || 0);
+  const deduct = Math.max(0, Number(deductPerPct) || 0);
+  const dryCost = Math.max(0, Number(dryCostTon) || 0);
+
+  // Exact dry-matter conservation: W_15 = W_wet * (100 - M_actual) / (100 - 15)
+  const std15Kg = wet * ((100 - m) / 85);
+  const waterLossKg = wet - std15Kg;
+  const excessPct = Math.max(0, m - 15);
+  const wetPriceTon = Math.max(0, baseTon - excessPct * deduct);
+  const wetRevenue = (wet / 1000) * wetPriceTon;
+  const dryRevenue = (std15Kg / 1000) * baseTon - (wet / 1000) * dryCost;
+  const dryAdvantage = dryRevenue - wetRevenue;
+
+  return {
+    wetKg: wet,
+    actualPct: m,
+    std15Kg: Math.round(std15Kg),
+    waterLossKg: Math.round(waterLossKg),
+    excessPct,
+    wetPriceTon: Math.round(wetPriceTon),
+    wetPriceKg: Math.round((wetPriceTon / 1000) * 100) / 100,
+    basePriceKg: Math.round((baseTon / 1000) * 100) / 100,
+    wetRevenue: Math.round(wetRevenue),
+    dryRevenue: Math.round(dryRevenue),
+    dryAdvantage: Math.round(dryAdvantage),
+  };
+}
+
+function renderMoisturePriceCalc() {
+  const box = document.getElementById('moistureCalcResult');
+  if (!box) return;
+  const wetKg = Number(document.getElementById('moistWetKg')?.value) || 0;
+  const actualPct = Number(document.getElementById('moistActualPct')?.value) || 15;
+  const basePriceTon = Number(document.getElementById('moistBasePriceTon')?.value) || 0;
+  const deductPerPct = Number(document.getElementById('moistDeductPerPct')?.value) || 0;
+  const dryCostTon = Number(document.getElementById('moistDryCostTon')?.value) || 0;
+
+  if (wetKg <= 0 || basePriceTon <= 0) {
+    box.innerHTML = '<div class="text-slate-400 text-center py-2">กรอกน้ำหนักข้าวสดและราคาฐานที่ความชื้น 15% เพื่อคำนวณ</div>';
+    return;
+  }
+
+  const res = calcMoistureMetrics(wetKg, actualPct, basePriceTon, deductPerPct, dryCostTon);
+  const betterDry = res.dryAdvantage > 0;
+  const verdict = res.excessPct <= 0
+    ? 'ความชื้นไม่เกินมาตรฐาน 15% ได้ราคาเต็มตามฐานโรงสี'
+    : betterDry
+      ? `ตาก/อบลดความชื้นเป็น 15% ได้เงินสุทธิมากกว่าประมาณ <b>+${res.dryAdvantage.toLocaleString('th-TH')} ฿</b>`
+      : `ขายสดเลยคุ้มกว่าการตาก/อบประมาณ <b>+${Math.abs(res.dryAdvantage).toLocaleString('th-TH')} ฿</b>`;
+
+  box.innerHTML = `
+    <div class="grid grid-cols-2 gap-2 text-center">
+      <div class="metric-card !p-2">
+        <div class="text-[9px] text-slate-500">น้ำหนักเทียบมาตรฐาน 15%</div>
+        <div class="text-sm font-black text-emerald-700 dark:text-emerald-400 mt-0.5">${res.std15Kg.toLocaleString('th-TH')} กก.</div>
+        <div class="text-[9px] text-slate-400">${res.waterLossKg >= 0 ? `หายจากน้ำ ${res.waterLossKg.toLocaleString('th-TH')} กก.` : `น้ำหนักเพิ่ม ${Math.abs(res.waterLossKg).toLocaleString('th-TH')} กก.`}</div>
+      </div>
+      <div class="metric-card !p-2">
+        <div class="text-[9px] text-slate-500">ราคาขายสดหลังหักชื้น</div>
+        <div class="text-sm font-black text-amber-700 dark:text-amber-300 mt-0.5">${res.wetPriceTon.toLocaleString('th-TH')} ฿/ตัน</div>
+        <div class="text-[9px] text-slate-400">(${res.wetPriceKg.toFixed(2)} ฿/กก.)</div>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-2 text-[11px] pt-1">
+      <div class="rounded-lg bg-slate-50 dark:bg-slate-900/60 px-2.5 py-1.5 flex justify-between"><span>ขายสดเลย:</span><b>${res.wetRevenue.toLocaleString('th-TH')} ฿</b></div>
+      <div class="rounded-lg bg-slate-50 dark:bg-slate-900/60 px-2.5 py-1.5 flex justify-between"><span>ตากเป็น 15%:</span><b>${res.dryRevenue.toLocaleString('th-TH')} ฿</b></div>
+    </div>
+    <div class="rounded-lg px-2.5 py-1.5 text-[11px] ${betterDry && res.excessPct > 0 ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-200' : 'bg-amber-50 dark:bg-amber-900/30 text-amber-900 dark:text-amber-200'}">
+      <i class="fa-solid fa-lightbulb mr-1"></i>${verdict}
+    </div>
+    <div class="grid grid-cols-2 gap-2 pt-0.5">
+      <button type="button" onclick="applyMoistureCalcToHarvestForm('wet')" class="map-tool-btn !min-h-[34px] !py-1.5 !text-[10px]">ดึงยอด “ขายสด” ลงฟอร์ม</button>
+      <button type="button" onclick="applyMoistureCalcToHarvestForm('dry')" class="map-tool-btn !min-h-[34px] !py-1.5 !text-[10px]">ดึงยอด “แห้ง 15%” ลงฟอร์ม</button>
+    </div>
+  `;
+}
+
+function applyMoistureCalcToHarvestForm(mode = 'wet') {
+  const wetKg = Number(document.getElementById('moistWetKg')?.value) || 0;
+  const actualPct = Number(document.getElementById('moistActualPct')?.value) || 15;
+  const basePriceTon = Number(document.getElementById('moistBasePriceTon')?.value) || 0;
+  const deductPerPct = Number(document.getElementById('moistDeductPerPct')?.value) || 0;
+  const dryCostTon = Number(document.getElementById('moistDryCostTon')?.value) || 0;
+  const res = calcMoistureMetrics(wetKg, actualPct, basePriceTon, deductPerPct, dryCostTon);
+
+  const yInput = document.getElementById('harvestYield');
+  const pInput = document.getElementById('harvestPrice');
+  if (mode === 'dry') {
+    if (yInput) yInput.value = res.std15Kg;
+    if (pInput) pInput.value = res.basePriceKg;
+    showMsg('ดึงน้ำหนักเทียบ 15% และราคาฐานลงฟอร์มขายข้าวแล้ว');
+  } else {
+    if (yInput) yInput.value = res.wetKg;
+    if (pInput) pInput.value = res.wetPriceKg;
+    showMsg('ดึงน้ำหนักสดและราคาหลังหักความชื้นลงฟอร์มขายข้าวแล้ว');
+  }
+}
+
+// ============================================================================
+// Walk-Around GPS Boundary Tracker (watchPosition with accuracy/distance filter)
+// ============================================================================
+function toggleGpsWalkBoundary() {
+  if (gpsWalkWatchId !== null) stopGpsWalkBoundary(true);
+  else startGpsWalkBoundary();
+}
+
+function redrawGpsWalkLayer() {
+  if (!plotMap || !mapDrawLayer) return;
+  mapDrawLayer.clearLayers();
+  const pts = gpsWalkPoints;
+  pts.forEach((pt, idx) => {
+    L.circleMarker([pt.lat, pt.lng], {
+      radius: 5,
+      color: '#ffffff',
+      weight: 2,
+      fillColor: idx === 0 ? '#15803d' : '#0284c7',
+      fillOpacity: 1,
+      interactive: false,
+    }).addTo(mapDrawLayer);
+  });
+  if (pts.length >= 3) {
+    L.polygon(pts.map((p) => [p.lat, p.lng]), {
+      color: '#0284c7',
+      weight: 3,
+      fillColor: '#38bdf8',
+      fillOpacity: 0.2,
+      interactive: false,
+    }).addTo(mapDrawLayer);
+  } else if (pts.length === 2) {
+    L.polyline(pts.map((p) => [p.lat, p.lng]), {
+      color: '#0284c7',
+      weight: 3,
+      dashArray: '6 4',
+      interactive: false,
+    }).addTo(mapDrawLayer);
+  }
+  if (gpsWalkLastPos) {
+    gpsWalkLiveMarker = L.circleMarker([gpsWalkLastPos.lat, gpsWalkLastPos.lng], {
+      radius: 7,
+      color: '#ffffff',
+      weight: 2.5,
+      fillColor: '#2563eb',
+      fillOpacity: 0.95,
+      interactive: false,
+    }).addTo(mapDrawLayer);
+  }
+
+  const statusEl = document.getElementById('gpsWalkStatusText');
+  if (statusEl) {
+    const areaText = pts.length >= 3 ? ` · พื้นที่ประมาณ ${formatArea(calcPolygonAreaSqm(pts))}` : ' (เดินให้ครบอย่างน้อย 3 จุดมุม)';
+    statusEl.textContent = `เก็บแล้ว ${pts.length} จุด${areaText}`;
+  }
+}
+
+function startGpsWalkBoundary() {
+  if (!getP()) return showMsg('กรุณาเลือกแปลงนาก่อน');
+  if (!navigator.geolocation) return showMsg('เบราว์เซอร์นี้ไม่รองรับ GPS');
+  if (gpsWalkWatchId !== null) return;
+
+  mapMode = 'view';
+  mapMeasurePoints = [];
+  gpsWalkPoints = [];
+  gpsWalkLastPos = null;
+  if (mapDrawLayer) mapDrawLayer.clearLayers();
+  document.getElementById('gpsWalkBanner')?.classList.remove('hidden');
+  document.getElementById('gpsWalkStartBtn')?.classList.add('map-tool-active');
+  const accBadge = document.getElementById('gpsWalkAccuracyBadge');
+  if (accBadge) accBadge.textContent = 'กำลังจับสัญญาณ GPS...';
+  const statusEl = document.getElementById('gpsWalkStatusText');
+  if (statusEl) statusEl.textContent = 'กำลังรอพิกัด GPS แม่นยำ เดินช้าๆ ตามแนวคันนา...';
+
+  gpsWalkWatchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      const acc = Math.round(pos.coords.accuracy || 99);
+      gpsWalkLastPos = { lat, lng, acc };
+
+      const badge = document.getElementById('gpsWalkAccuracyBadge');
+      if (badge) {
+        badge.textContent = `แม่นยำ ±${acc} ม.`;
+        badge.className = acc <= 15
+          ? 'text-[10px] font-bold rounded-full px-2 py-0.5 bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+          : acc <= 35
+            ? 'text-[10px] font-bold rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+            : 'text-[10px] font-bold rounded-full px-2 py-0.5 bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300';
+      }
+
+      if (plotMap) {
+        plotMap.setView([lat, lng], Math.max(plotMap.getZoom(), 17), { animate: true });
+      }
+
+      // Filter noisy GPS readings (>35m) and only auto-record when moved >= 4m from last point
+      if (acc <= 35) {
+        const last = gpsWalkPoints[gpsWalkPoints.length - 1];
+        if (!last || haversineMeters(last, { lat, lng }) >= 4) {
+          gpsWalkPoints.push({ lat, lng });
+        }
+      }
+      redrawGpsWalkLayer();
+    },
+    (err) => {
+      const msg = err?.code === 1
+        ? 'ยังไม่ได้อนุญาตสิทธิ์ตำแหน่ง (Location) ในเบราว์เซอร์'
+        : 'รับสัญญาณ GPS ไม่ได้ กรุณาอยู่กลางแจ้งแล้วลองใหม่';
+      showMsg(msg);
+      stopGpsWalkBoundary(false);
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+  );
+  showMsg('เริ่มเดินวัดขอบแปลงด้วย GPS แล้ว');
+}
+
+function captureGpsWalkCorner() {
+  if (!gpsWalkLastPos) return showMsg('ยังไม่ได้รับพิกัด GPS กรุณารอสักครู่');
+  const last = gpsWalkPoints[gpsWalkPoints.length - 1];
+  if (last && haversineMeters(last, gpsWalkLastPos) < 1) {
+    return showMsg('ตำแหน่งนี้บันทึกไว้แล้ว');
+  }
+  gpsWalkPoints.push({ lat: gpsWalkLastPos.lat, lng: gpsWalkLastPos.lng });
+  redrawGpsWalkLayer();
+  showMsg(`ปักจุดมุมที่ ${gpsWalkPoints.length} แล้ว`);
+}
+
+function stopGpsWalkBoundary(notify = false) {
+  if (gpsWalkWatchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+    try { navigator.geolocation.clearWatch(gpsWalkWatchId); } catch {}
+  }
+  gpsWalkWatchId = null;
+  gpsWalkPoints = [];
+  gpsWalkLastPos = null;
+  gpsWalkLiveMarker = null;
+  if (mapDrawLayer) mapDrawLayer.clearLayers();
+  document.getElementById('gpsWalkBanner')?.classList.add('hidden');
+  document.getElementById('gpsWalkStartBtn')?.classList.remove('map-tool-active');
+  if (notify) showMsg('ยกเลิกการเดินวัดขอบ GPS แล้ว');
+}
+
+function finishGpsWalkBoundary() {
+  if (gpsWalkPoints.length < 3) {
+    return showMsg('ต้องมีอย่างน้อย 3 จุดมุมก่อนบันทึกขอบแปลง');
+  }
+  const pts = gpsWalkPoints.slice();
+  const sqm = calcPolygonAreaSqm(pts);
+  stopGpsWalkBoundary(false);
+  commitBoundaryPoints(pts, sqm);
+}
+
+// ============================================================================
+// Tank Mix / Sprayer & Drone Calculator (Exact Label-Rate Math)
+// ============================================================================
+function calcTankMix(rateMode, labelRate, unit, tankSizeL, waterPerRai, areaRai) {
+  const rate = Math.max(0, Number(labelRate) || 0);
+  const tank = Math.max(1, Number(tankSizeL) || 20);
+  const wpr = Math.max(1, Number(waterPerRai) || 60);
+  const area = Math.max(0, Number(areaRai) || 0);
+
+  const totalWaterL = area * wpr;
+  const tanksExact = totalWaterL / tank;
+  const fullTanks = Math.floor(tanksExact);
+  const partialWaterL = Math.round((totalWaterL - fullTanks * tank) * 10) / 10;
+  const hasPartial = partialWaterL >= 0.5;
+  const totalTanksDisplay = hasPartial ? fullTanks + 1 : fullTanks;
+
+  let totalProduct = 0;
+  let dosePerFullTank = 0;
+  let dosePartialTank = 0;
+  if (rateMode === 'perRai') {
+    totalProduct = rate * area;
+    dosePerFullTank = totalWaterL > 0 ? totalProduct * (tank / totalWaterL) : 0;
+    dosePartialTank = totalWaterL > 0 ? totalProduct * (partialWaterL / totalWaterL) : 0;
+  } else {
+    // Standard Thai agricultural label: rate per 20L water
+    totalProduct = (rate / 20) * totalWaterL;
+    dosePerFullTank = (rate / 20) * tank;
+    dosePartialTank = (rate / 20) * partialWaterL;
+  }
+
+  return {
+    unit: unit === 'g' ? 'กรัม' : 'มล.',
+    bigUnit: unit === 'g' ? 'กก.' : 'ลิตร',
+    totalWaterL: Math.round(totalWaterL * 10) / 10,
+    fullTanks,
+    partialWaterL: hasPartial ? partialWaterL : 0,
+    totalTanksDisplay,
+    dosePerFullTank: Math.round(dosePerFullTank * 10) / 10,
+    dosePartialTank: hasPartial ? Math.round(dosePartialTank * 10) / 10 : 0,
+    totalProduct: Math.round(totalProduct * 10) / 10,
+  };
+}
+
+function applyTankPreset(tankSizeL, waterPerRai) {
+  const tEl = document.getElementById('mixTankSize');
+  const wEl = document.getElementById('mixWaterPerRai');
+  const modeEl = document.getElementById('mixRateMode');
+  if (tEl) tEl.value = String(tankSizeL);
+  if (wEl) wEl.value = String(waterPerRai);
+  // Drones typically use per-rai dosing due to ultra-low water volume
+  if (modeEl && waterPerRai <= 10) modeEl.value = 'perRai';
+  renderTankMixCalc();
+}
+
+function renderTankMixCalc() {
+  const box = document.getElementById('tankMixResultBox');
+  if (!box) return;
+  const p = getP();
+  const areaInput = document.getElementById('mixAreaRai');
+  if (p && areaInput && _tankMixLastPlotId !== p.id && document.activeElement !== areaInput) {
+    _tankMixLastPlotId = p.id;
+    const r = Math.round(totalRai(p) * 100) / 100;
+    if (r > 0) areaInput.value = String(r);
+  }
+
+  const rateMode = document.getElementById('mixRateMode')?.value || 'per20L';
+  const labelRate = Number(document.getElementById('mixLabelRate')?.value) || 0;
+  const unit = document.getElementById('mixUnit')?.value || 'ml';
+  const tankSize = Number(document.getElementById('mixTankSize')?.value) || 20;
+  const waterPerRai = Number(document.getElementById('mixWaterPerRai')?.value) || 60;
+  const areaRai = Number(areaInput?.value) || 0;
+
+  if (labelRate <= 0 || areaRai <= 0 || tankSize <= 0 || waterPerRai <= 0) {
+    box.innerHTML = '<div class="text-slate-400 text-center py-2">กรอกอัตราบนฉลาก ขนาดถัง และพื้นที่พ่นให้ครบเพื่อคำนวณ</div>';
+    return;
+  }
+
+  const res = calcTankMix(rateMode, labelRate, unit, tankSize, waterPerRai, areaRai);
+  const totalStr = res.totalProduct >= 1000
+    ? `${fmtNum(res.totalProduct, 0)} ${res.unit} (${fmtNum(res.totalProduct / 1000, 2)} ${res.bigUnit})`
+    : `${fmtNum(res.totalProduct, 1)} ${res.unit}`;
+  const tankDesc = res.partialWaterL > 0
+    ? `${res.fullTanks} ถังเต็ม + เศษ 1 ถัง (น้ำ ${fmtNum(res.partialWaterL, 1)} ลิตร · ตวงสาร ${fmtNum(res.dosePartialTank, 1)} ${res.unit})`
+    : `${res.fullTanks} ถังเต็มพอดี`;
+
+  box.innerHTML = `
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="metric-card !p-2">
+        <div class="text-[9px] text-slate-500">ตวงต่อ 1 ถังเต็ม</div>
+        <div class="text-sm font-black text-indigo-700 dark:text-indigo-300 mt-0.5">${fmtNum(res.dosePerFullTank, 1)} ${res.unit}</div>
+      </div>
+      <div class="metric-card !p-2">
+        <div class="text-[9px] text-slate-500">จำนวนถังรวม</div>
+        <div class="text-sm font-black text-emerald-700 dark:text-emerald-400 mt-0.5">${res.totalTanksDisplay} ถัง</div>
+      </div>
+      <div class="metric-card !p-2">
+        <div class="text-[9px] text-slate-500">น้ำรวมทั้งแปลง</div>
+        <div class="text-sm font-black text-sky-700 dark:text-sky-400 mt-0.5">${fmtNum(res.totalWaterL, 1)} ลิตร</div>
+      </div>
+    </div>
+    <div class="rounded-lg bg-indigo-50/70 dark:bg-indigo-950/35 px-3 py-2 text-[11px] text-indigo-950 dark:text-indigo-200 space-y-0.5">
+      <div><b>วิธีผสม:</b> ${tankDesc}</div>
+      <div><b>ปริมาณสารรวมที่ต้องเตรียม:</b> ${totalStr}</div>
+    </div>
+    <div class="text-[10px] text-slate-400">* คำนวณตามคณิตศาสตร์จากตัวเลขที่คุณกรอก ต้องยึดอัตรา วิธีผสม และข้อห้ามบนฉลากผลิตภัณฑ์จริงทุกครั้ง</div>
+  `;
+}
+
+// ============================================================================
+// GAP Rice Production & Traceability Report (Printable / PDF)
+// ============================================================================
+function printGapReport() {
+  const p = getP();
+  const view = document.getElementById('printReportView');
+  if (!p || !view) return showMsg('ยังไม่มีข้อมูลแปลงสำหรับพิมพ์ใบ GAP');
+
+  const rai = totalRai(p);
+  const v = RICE_V[p.variety] || { name: p.variety || 'ไม่ระบุ', days: 120 };
+  const age = Math.max(0, calendarDayDiff(p.sowDate, dateISO()) ?? 0);
+  const farmerName = currentUser?.displayName || currentUser?.email || 'เกษตรกรผู้ดูแลแปลง';
+  const soilLabel = p.soilType === 'clay' ? 'ดินเหนียว/ร่วนเหนียว' : p.soilType === 'sandy' ? 'ดินร่วน/ทราย' : 'ไม่ระบุ';
+  const coordText = isPlotPinned(p) ? `${Number(p.lat).toFixed(6)}, ${Number(p.lng).toFixed(6)}` : 'ยังไม่ได้ปักหมุด';
+  const soilNpk = p.soilTest ? `N:${p.soilTest.n || '-'} / P:${p.soilTest.p || '-'} / K:${p.soilTest.k || '-'}` : 'ไม่ระบุ';
+
+  // Completed checklist activities
+  const stages = buildPlotStages(p);
+  const doneRows = [];
+  stages.forEach((st) => {
+    st.tasks.forEach((t) => {
+      if (!p.tasks?.[t.i]) return;
+      let d = addD(p.sowDate, t.d);
+      if (!p.autoMode && isValidISODate(p.customDates?.[t.i])) d = new Date(p.customDates[t.i] + 'T12:00:00');
+      doneRows.push(`<tr><td>${escapeHTML(dateISO(d))}</td><td>${escapeHTML(st.title)}</td><td>${escapeHTML(t.t.replace(/<[^>]*>/g, ''))}</td></tr>`);
+    });
+  });
+
+  // Water & AWD logs
+  const waterRows = [
+    ...(p.wLogs || []).map((w) => ({ d: w.d, kind: 'ระดับน้ำแปลง', detail: w.l })),
+    ...(p.awdLogs || []).map((a) => ({ d: a.d, kind: 'ท่อวัดน้ำ AWD', detail: `${Number(a.cm) >= 0 ? '+' : ''}${a.cm} ซม. (${a.status || ''})` })),
+  ].sort((a, b) => String(a.d).localeCompare(String(b.d)))
+    .map((r) => `<tr><td>${escapeHTML(r.d)}</td><td>${escapeHTML(r.kind)}</td><td>${escapeHTML(r.detail)}</td></tr>`)
+    .join('') || '<tr><td colspan="3" style="text-align:center;color:#64748b">ยังไม่มีบันทึกการจัดการน้ำ</td></tr>';
+
+  // Chemical & PHI compliance
+  const todayISO = dateISO();
+  const chemRows = (p.cLogs || []).map((c) => {
+    const safeDate = addD(c.d, Number(c.p) || 0);
+    const safeISO = dateISO(safeDate);
+    const diff = calendarDayDiff(todayISO, safeISO) ?? 0;
+    const status = diff <= 0 ? 'ผ่านเกณฑ์ปลอดภัยแล้ว' : `รออีก ${diff} วัน`;
+    return `<tr><td>${escapeHTML(c.d)}</td><td>${escapeHTML(c.t)}</td><td>${escapeHTML(c.n)}</td><td>${c.dr ? 'โดรนเกษตร' : 'พ่นปกติ'}</td><td>${Number(c.p) || 0} วัน</td><td>${escapeHTML(safeISO)} (${status})</td></tr>`;
+  }).join('') || '<tr><td colspan="6" style="text-align:center;color:#64748b">ไม่มีการใช้สารเคมีในรอบปลูกนี้</td></tr>';
+
+  // Scouting IPM & LCC
+  const ipmRows = [
+    ...(p.scoutLogs || []).map((s) => ({ d: s.d, kind: `สำรวจ (${s.cat})`, detail: `${s.target} · ระดับ ${s.sev}${s.note ? ' · ' + s.note : ''}` })),
+    ...(p.lccLogs || []).map((l) => ({ d: l.d, kind: 'เทียบสีใบ LCC', detail: `ระดับสีใบ ${l.level} (${l.summary || ''})` })),
+  ].sort((a, b) => String(a.d).localeCompare(String(b.d)))
+    .map((r) => `<tr><td>${escapeHTML(r.d)}</td><td>${escapeHTML(r.kind)}</td><td>${escapeHTML(r.detail)}</td></tr>`)
+    .join('') || '<tr><td colspan="3" style="text-align:center;color:#64748b">ยังไม่มีบันทึกสำรวจโรค/แมลง หรือเทียบสีใบ</td></tr>';
+
+  view.innerHTML = `
+    <div style="font-family:'Prompt',sans-serif;max-width:820px;margin:0 auto;padding:10px;">
+      <div style="border-bottom:2px solid #0369a1;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:flex-end;">
+        <div>
+          <h1 style="font-size:17px;font-weight:800;margin:0;color:#0369a1;">แบบบันทึกการผลิตข้าวในแปลง (แนวทาง GAP ข้าว · Traceability)</h1>
+          <div style="font-size:11px;color:#475569;margin-top:3px;">จัดทำจากระบบ Smart Rice Farm เพื่อใช้ประกอบการตรวจสอบย้อนกลับและยื่นรับรองมาตรฐานแปลง</div>
+        </div>
+        <div style="text-align:right;font-size:10px;color:#64748b;">
+          <div>วันที่ออกเอกสาร: <b>${escapeHTML(todayISO)}</b></div>
+          <div>ผู้บันทึก: ${escapeHTML(farmerName)}</div>
+        </div>
+      </div>
+
+      <div class="print-section">
+        <h2 style="font-size:12px;font-weight:800;margin:0 0 5px;">ส่วนที่ 1: ข้อมูลแปลงนาและสภาพดิน</h2>
+        <table class="print-table">
+          <tr><th style="width:20%">ชื่อแปลงนา</th><td style="width:30%">${escapeHTML(p.name)}</td><th style="width:20%">พันธุ์ข้าว / รอบอายุ</th><td style="width:30%">${escapeHTML(v.name)} (~${v.days} วัน)</td></tr>
+          <tr><th>ขนาดพื้นที่</th><td>${p.rai} ไร่ ${p.ngan} งาน ${p.wah} ตร.ว. (${fmtNum(rai, 2)} ไร่)</td><th>วันหว่าน / อายุปัจจุบัน</th><td>${escapeHTML(p.sowDate)} (อายุ ${age} วัน)</td></tr>
+          <tr><th>พิกัด GPS</th><td>${escapeHTML(coordText)}</td><th>ชนิดดิน / ค่า pH / N-P-K</th><td>${escapeHTML(soilLabel)} · pH ${p.soilPh != null ? Number(p.soilPh).toFixed(1) : '-'} · ${escapeHTML(soilNpk)}</td></tr>
+        </table>
+      </div>
+
+      <div class="print-section">
+        <h2 style="font-size:12px;font-weight:800;margin:0 0 5px;">ส่วนที่ 2: บันทึกการใช้สารเคมีและระยะปลอดภัยก่อนเก็บเกี่ยว (PHI)</h2>
+        <table class="print-table">
+          <thead><tr><th>วันที่พ่น</th><th>ประเภท</th><th>ชื่อสาร</th><th>วิธีพ่น</th><th>PHI</th><th>วันปลอดภัย / สถานะ</th></tr></thead>
+          <tbody>${chemRows}</tbody>
+        </table>
+      </div>
+
+      <div class="print-section">
+        <h2 style="font-size:12px;font-weight:800;margin:0 0 5px;">ส่วนที่ 3: บันทึกการปฏิบัติตามระยะข้าว (รายการที่ทำแล้ว ${doneRows.length} งาน)</h2>
+        <table class="print-table">
+          <thead><tr><th style="width:16%">วันที่</th><th style="width:34%">ระยะข้าว</th><th>กิจกรรมที่ปฏิบัติ</th></tr></thead>
+          <tbody>${doneRows.join('') || '<tr><td colspan="3" style="text-align:center;color:#64748b">ยังไม่มีรายการเช็คลิสต์ที่ติ๊กเสร็จ</td></tr>'}</tbody>
+        </table>
+      </div>
+
+      <div class="print-section">
+        <h2 style="font-size:12px;font-weight:800;margin:0 0 5px;">ส่วนที่ 4: บันทึกการจัดการน้ำ (ระดับน้ำแปลง & ท่อ AWD)</h2>
+        <table class="print-table">
+          <thead><tr><th style="width:16%">วันที่</th><th style="width:24%">ประเภท</th><th>รายละเอียดระดับน้ำ</th></tr></thead>
+          <tbody>${waterRows}</tbody>
+        </table>
+      </div>
+
+      <div class="print-section">
+        <h2 style="font-size:12px;font-weight:800;margin:0 0 5px;">ส่วนที่ 5: บันทึกสำรวจศัตรูพืช (IPM) และการเทียบสีใบ (LCC)</h2>
+        <table class="print-table">
+          <thead><tr><th style="width:16%">วันที่</th><th style="width:24%">หัวข้อ</th><th>ผลการสำรวจ / ค่าที่วัดได้</th></tr></thead>
+          <tbody>${ipmRows}</tbody>
+        </table>
+      </div>
+
+      <div class="print-section" style="margin-top:24px;display:flex;justify-content:space-between;gap:24px;font-size:11px;">
+        <div style="flex:1;text-align:center;">
+          <div style="border-bottom:1px solid #94a3b8;height:36px;margin-bottom:6px;"></div>
+          <div>ลงชื่อเกษตรกรผู้บันทึก (${escapeHTML(farmerName)})</div>
+          <div style="color:#64748b;font-size:10px;">วันที่ ........ / ........ / ............</div>
+        </div>
+        <div style="flex:1;text-align:center;">
+          <div style="border-bottom:1px solid #94a3b8;height:36px;margin-bottom:6px;"></div>
+          <div>ลงชื่อผู้ตรวจประเมิน / เจ้าหน้าที่</div>
+          <div style="color:#64748b;font-size:10px;">วันที่ ........ / ........ / ............</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  window.print();
+}
+
+// ============================================================================
 // Master Render & Initialization
 // ============================================================================
 function renderAll() {
@@ -4394,6 +6509,7 @@ function renderAll() {
 
   if (!document.querySelector('.tab-pane.active')) {
     document.getElementById('tab-dashboard').classList.add('active');
+    syncBottomNavActive('dashboard');
   }
   if (!plotMap) initPlotMap();
 
@@ -4404,6 +6520,34 @@ function renderAll() {
   renderMapMarkers(false);
   refreshWeatherForecast(false);
 }
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const confirmModal = document.getElementById('confirmModal');
+  if (confirmModal && !confirmModal.classList.contains('hidden')) {
+    closeConfirmModal(false);
+    return;
+  }
+  const editModal = document.getElementById('editLogModal');
+  if (editModal && !editModal.classList.contains('hidden')) {
+    closeEditLogModal();
+    return;
+  }
+  const photoModal = document.getElementById('photoViewerModal');
+  if (photoModal && !photoModal.classList.contains('hidden')) {
+    closePhotoViewer();
+    return;
+  }
+  const endSeason = document.getElementById('endSeasonModal');
+  if (endSeason && !endSeason.classList.contains('hidden')) {
+    closeEndSeasonModal();
+    return;
+  }
+  ['addPlotModal', 'plotSelectModal', 'weatherModal'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
+  });
+});
 
 window.addEventListener('resize', () => {
   if (plotMap && document.getElementById('mapContent') && !document.getElementById('mapContent').classList.contains('hidden')) {
@@ -4418,6 +6562,9 @@ window.addEventListener('pageshow', () => {
 });
 
 // Boot
-setMapToolsCollapsed(false);
+setMapToolsCollapsed(true);
+setNdviToolsCollapsed(true);
+updateOnlineStatusUI();
+registerServiceWorker();
 setAuthMode('login');
 setupFirebase();
