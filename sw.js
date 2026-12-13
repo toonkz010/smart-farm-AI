@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smart-rice-farm-v7';
+const CACHE_NAME = 'smart-rice-farm-v8';
 const CORE_ASSETS = [
   './',
   './index.html',

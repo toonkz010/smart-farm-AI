@@ -1024,134 +1024,46 @@
     <!-- ==================== TAB 5: COST, PROFIT & PHOTO GALLERY ==================== -->
     <section id="tab-cost" class="tab-pane space-y-4">
       <div class="app-card p-4 sm:p-5">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center justify-between gap-2 mb-3.5">
           <h2 class="text-sm font-extrabold flex items-center gap-2">
             <span class="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300 flex items-center justify-center"><i class="fa-solid fa-chart-pie"></i></span>
             บัญชีต้นทุน-กำไร และจุดคุ้มทุน
           </h2>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="exportAccountingCSV()" class="text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/60 px-2.5 py-1.5 rounded-xl transition" title="ส่งออกไฟล์ Excel (.csv)">
-              <i class="fa-solid fa-file-csv mr-1"></i>Excel
-            </button>
-            <button type="button" onclick="printSeasonReport()" class="text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 rounded-xl transition" title="พิมพ์รายงานสรุป / บันทึก PDF">
-              <i class="fa-solid fa-print mr-1"></i>PDF
-            </button>
-            <button type="button" onclick="printGapReport()" class="text-[11px] font-bold bg-sky-50 hover:bg-sky-100 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-700/60 px-2.5 py-1.5 rounded-xl transition" title="พิมพ์แบบฟอร์มบันทึกแปลงมาตรฐาน GAP ข้าว">
-              <i class="fa-solid fa-file-shield mr-1"></i>ใบ GAP
-            </button>
-            <button type="button" onclick="openEndSeasonModal()" class="text-[11px] font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700/60 px-2.5 py-1.5 rounded-xl transition">
-              <i class="fa-solid fa-flag-checkered mr-1"></i>จบฤดูปลูก
-            </button>
-          </div>
+          <button type="button" onclick="openEndSeasonModal()" class="text-[11px] font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-700/60 px-2.5 py-1.5 rounded-xl transition shrink-0">
+            <i class="fa-solid fa-flag-checkered mr-1"></i>จบฤดูปลูก
+          </button>
         </div>
 
         <!-- Summary KPIs -->
-        <div class="grid grid-cols-2 gap-2.5 mb-3">
-          <div class="bg-rose-50 dark:bg-rose-900/20 p-3 rounded-2xl border border-rose-100 dark:border-rose-900/50 text-center">
+        <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+          <div class="bg-rose-50 dark:bg-rose-900/20 p-2.5 rounded-2xl border border-rose-100 dark:border-rose-900/50 text-center">
             <div class="text-[10px] font-bold text-rose-500">รวมรายจ่าย</div>
             <div id="plTotalExp" class="text-lg font-black text-rose-700 dark:text-rose-400">0 ฿</div>
           </div>
-          <div class="bg-emerald-50 dark:bg-emerald-900/20 p-3 rounded-2xl border border-emerald-100 dark:border-emerald-900/50 text-center">
+          <div class="bg-emerald-50 dark:bg-emerald-900/20 p-2.5 rounded-2xl border border-emerald-100 dark:border-emerald-900/50 text-center">
             <div class="text-[10px] font-bold text-emerald-600">รวมรายรับ</div>
             <div id="plTotalInc" class="text-lg font-black text-emerald-700 dark:text-emerald-400">0 ฿</div>
           </div>
         </div>
 
-        <div class="bg-gradient-to-br from-slate-800 to-slate-900 dark:from-black dark:to-slate-900 p-4 rounded-2xl mb-3 text-center text-white shadow-md">
-          <div class="text-[10px] text-slate-400 font-bold mb-1">กำไรสุทธิ</div>
-          <div id="plNetProfit" class="text-3xl font-black text-amber-300">0 ฿</div>
-          <div id="plProfitPerRai" class="text-xs text-emerald-300 mt-1 font-bold">0 ฿ / ไร่</div>
-          <div class="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-white/10 text-left">
-            <div class="bg-white/5 rounded-xl px-3 py-2">
+        <div class="bg-gradient-to-br from-slate-800 to-slate-900 dark:from-black dark:to-slate-900 p-3.5 rounded-2xl mb-4 text-center text-white shadow-md">
+          <div class="text-[10px] text-slate-400 font-bold mb-0.5">กำไรสุทธิ</div>
+          <div id="plNetProfit" class="text-2xl sm:text-3xl font-black text-amber-300">0 ฿</div>
+          <div id="plProfitPerRai" class="text-xs text-emerald-300 mt-0.5 font-bold">0 ฿ / ไร่</div>
+          <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2.5 border-t border-white/10 text-left">
+            <div class="bg-white/5 rounded-xl px-3 py-1.5">
               <div class="text-[9px] text-slate-400">ต้นทุนเฉลี่ยต่อไร่</div>
               <div id="plCostPerRai" class="text-xs font-extrabold text-white mt-0.5">0 ฿ / ไร่</div>
             </div>
-            <div class="bg-white/5 rounded-xl px-3 py-2">
+            <div class="bg-white/5 rounded-xl px-3 py-1.5">
               <div class="text-[9px] text-slate-400">ราคาคุ้มทุนโดยประมาณ</div>
               <div id="plBreakEven" class="text-xs font-extrabold text-amber-300 mt-0.5">—</div>
             </div>
           </div>
         </div>
 
-        <!-- Expense Category Breakdown -->
-        <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 p-3.5 mb-4">
-          <div class="text-xs font-extrabold mb-2.5 flex items-center gap-1.5">
-            <i class="fa-solid fa-layer-group text-emerald-600"></i>สัดส่วนต้นทุนตามหมวดหมู่
-          </div>
-          <div id="costBreakdownBox" class="space-y-2.5"></div>
-        </div>
-
-        <!-- Yield Estimation -->
-        <div class="mb-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-gradient-to-br from-emerald-50/80 to-teal-50/50 dark:from-slate-900 dark:to-slate-800/90 p-3.5">
-          <div class="flex items-center justify-between gap-2 mb-2.5">
-            <div class="text-xs font-extrabold text-emerald-900 dark:text-emerald-300">
-              <i class="fa-solid fa-satellite-dish text-emerald-600 mr-1.5"></i>คาดการณ์ผลผลิต & รายได้ (NDVI)
-            </div>
-            <span id="yieldEstBadge" class="text-[9px] font-bold rounded-full px-2.5 py-0.5 bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300">รอข้อมูล</span>
-          </div>
-          <div class="grid grid-cols-3 gap-2">
-            <div class="metric-card text-center"><div class="text-[9px] text-slate-500">คาดการณ์/ไร่</div><div id="yieldPerRai" class="text-sm font-black mt-0.5">— กก.</div></div>
-            <div class="metric-card text-center"><div class="text-[9px] text-slate-500">ผลผลิตรวม</div><div id="yieldTotalKg" class="text-sm font-black text-emerald-700 dark:text-emerald-400 mt-0.5">— ตัน</div></div>
-            <div class="metric-card text-center"><div class="text-[9px] text-slate-500">รายได้ประเมิน</div><div id="yieldEstIncome" class="text-sm font-black text-amber-600 dark:text-amber-400 mt-0.5">— ฿</div></div>
-          </div>
-          <div class="mt-2.5 flex items-center justify-between gap-2 text-[10px] bg-white/80 dark:bg-slate-800/70 rounded-xl px-3 py-2 border border-emerald-100 dark:border-slate-700">
-            <label class="font-bold text-slate-600 dark:text-slate-300">ราคาประเมิน (บาท/กก.):</label>
-            <div class="flex items-center gap-1.5">
-              <input id="yieldAssumedPrice" type="number" value="10.5" min="1" step="0.5" oninput="renderSatelliteYieldEstimation()" class="w-16 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1 text-right font-black text-xs">
-              <button type="button" onclick="fillExpectedYieldToForm()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition">ดึงลงฟอร์มขาย</button>
-            </div>
-          </div>
-          <p id="yieldEstNote" class="text-[10px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">ประเมินจากดัชนี NDVI ล่าสุด พันธุ์ข้าว และพื้นที่แปลง</p>
-        </div>
-
-        <!-- Rice Moisture & Milling Price Calculator -->
-        <div id="moistureCalcCard" class="mb-4 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/70 to-orange-50/40 dark:from-slate-900 dark:to-slate-800/90 p-3.5 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <div class="text-xs font-extrabold text-amber-900 dark:text-amber-300">
-              <i class="fa-solid fa-scale-balanced text-amber-600 mr-1.5"></i>คำนวณน้ำหนักและราคาขายตามความชื้นข้าว
-            </div>
-            <span class="text-[9px] font-bold rounded-full px-2 py-0.5 bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-300">มาตรฐาน 15%</span>
-          </div>
-          <p class="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed">
-            คำนวณน้ำหนักเทียบความชื้นมาตรฐาน 15% ตามสูตรมวลแห้งจริง และเปรียบเทียบขายสดกับตาก/อบ (กรอกเกณฑ์หักความชื้นของโรงสีในพื้นที่ได้เอง)
-          </p>
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <div>
-              <label class="block text-[10px] font-bold text-slate-500 mb-1">น้ำหนักข้าวสด (กก.)</label>
-              <input id="moistWetKg" type="number" min="1" step="1" value="5000" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold text-slate-500 mb-1">ความชื้นที่วัดได้ (%)</label>
-              <input id="moistActualPct" type="number" min="10" max="35" step="0.5" value="25" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold text-slate-500 mb-1">ราคาฐาน 15% (฿/ตัน)</label>
-              <input id="moistBasePriceTon" type="number" min="1000" step="100" value="10500" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold text-slate-500 mb-1">โรงสีหัก (฿/ตัน ต่อ 1%)</label>
-              <input id="moistDeductPerPct" type="number" min="0" step="10" value="200" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
-            </div>
-            <div class="col-span-2 sm:col-span-2">
-              <label class="block text-[10px] font-bold text-slate-500 mb-1">ค่าตาก/ค่าอบลดชื้น (฿/ตันสด · เว้น 0 ได้)</label>
-              <input id="moistDryCostTon" type="number" min="0" step="50" value="300" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
-            </div>
-          </div>
-          <div id="moistureCalcResult" class="rounded-xl bg-white/90 dark:bg-slate-800/90 border border-amber-200/80 dark:border-slate-700 p-3 text-xs space-y-2"></div>
-        </div>
-
-        <!-- Harvest Income Form -->
-        <form onsubmit="addHarvestIncome(event)" class="space-y-2.5 mb-4 bg-emerald-50/70 dark:bg-emerald-900/20 p-3.5 rounded-2xl border border-emerald-200 dark:border-emerald-700/50">
-          <h3 class="text-xs font-extrabold text-emerald-800 dark:text-emerald-300"><i class="fa-solid fa-sack-dollar mr-1.5"></i>บันทึกขายข้าว</h3>
-          <div class="grid grid-cols-2 gap-2">
-            <div><label class="block text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mb-1">ผลผลิต (กก.)</label><input type="number" id="harvestYield" required min="1" placeholder="เช่น 8000" class="w-full bg-white dark:bg-slate-800 border border-emerald-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-bold"></div>
-            <div><label class="block text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mb-1">ราคาขาย (บาท/กก.)</label><input type="number" id="harvestPrice" required min="1" step="0.1" placeholder="เช่น 12" class="w-full bg-white dark:bg-slate-800 border border-emerald-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-bold"></div>
-          </div>
-          <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-xs font-bold transition">คำนวณและบันทึกรายรับ</button>
-        </form>
-
-        <!-- General Transaction Form -->
-        <form onsubmit="addTransaction(event)" class="space-y-2.5 mb-5 bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700">
+        <!-- Primary Focus: General Income / Expense Transaction Form -->
+        <form onsubmit="addTransaction(event)" class="space-y-2.5 mb-4 bg-slate-50 dark:bg-slate-900/50 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700">
           <div class="flex items-center gap-5 px-1">
             <label class="flex items-center text-xs font-bold cursor-pointer"><input type="radio" name="trxType" value="exp" checked onchange="toggleTrxCategoryVisibility()" class="mr-1.5 accent-rose-600">บันทึกรายจ่าย</label>
             <label class="flex items-center text-xs font-bold text-emerald-600 cursor-pointer"><input type="radio" name="trxType" value="inc" onchange="toggleTrxCategoryVisibility()" class="mr-1.5 accent-emerald-600">บันทึกรายรับ</label>
@@ -1167,7 +1079,7 @@
           <button type="submit" class="w-full bg-slate-800 hover:bg-slate-900 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white py-2.5 rounded-xl text-xs font-bold transition">เพิ่มรายการ</button>
         </form>
 
-        <!-- Transaction Filter & History -->
+        <!-- Primary Focus: Transaction Filter & History -->
         <div class="flex items-center justify-between gap-2 mb-2">
           <span class="text-xs font-extrabold">ประวัติรายการบัญชี</span>
           <div class="flex gap-1.5">
@@ -1176,32 +1088,147 @@
             <button type="button" data-trx-filter="inc" onclick="setTrxFilter('inc')" class="cat-pill !py-1 !px-2.5 !text-[10px]">รายรับ</button>
           </div>
         </div>
-        <div id="transactionList" class="divide-y divide-slate-100 dark:divide-slate-700/80"></div>
-      </div>
+        <div id="transactionList" class="divide-y divide-slate-100 dark:divide-slate-700/80 mb-4"></div>
 
-      <!-- Multi-Season Archive & Profit Comparison -->
-      <div id="seasonArchiveCard" class="app-card p-4 sm:p-5">
-        <div class="flex items-center justify-between gap-2 mb-1">
-          <h2 class="text-sm font-extrabold flex items-center gap-2">
-            <span class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-300 flex items-center justify-center"><i class="fa-solid fa-clock-rotate-left"></i></span>
-            ประวัติหลายฤดูปลูก & เปรียบเทียบกำไร
-          </h2>
-          <span id="seasonCountBadge" class="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-full">0 ฤดูย้อนหลัง</span>
+        <!-- Collapsible Accounting Tools (folded by default to keep screen uncluttered) -->
+        <div class="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <!-- Tool 1: Harvest Income Form -->
+          <details id="harvestFormAccordion" class="dash-accordion rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 px-3.5 py-2.5">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+              <span class="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5"><i class="fa-solid fa-sack-dollar"></i>บันทึกขายข้าว (คำนวณ กก. × ราคา)</span>
+              <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+            </summary>
+            <form onsubmit="addHarvestIncome(event)" class="space-y-2.5 mt-3">
+              <div class="grid grid-cols-2 gap-2">
+                <div><label class="block text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mb-1">ผลผลิต (กก.)</label><input type="number" id="harvestYield" required min="1" placeholder="เช่น 8000" class="w-full bg-white dark:bg-slate-800 border border-emerald-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-bold"></div>
+                <div><label class="block text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mb-1">ราคาขาย (บาท/กก.)</label><input type="number" id="harvestPrice" required min="1" step="0.1" placeholder="เช่น 12" class="w-full bg-white dark:bg-slate-800 border border-emerald-200 dark:border-slate-600 rounded-xl px-3 py-2 text-xs font-bold"></div>
+              </div>
+              <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 rounded-xl text-xs font-bold transition">คำนวณและบันทึกรายรับ</button>
+            </form>
+          </details>
+
+          <!-- Tool 2: Expense Category Breakdown -->
+          <details class="dash-accordion rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 px-3.5 py-2.5">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+              <span class="text-xs font-extrabold flex items-center gap-1.5"><i class="fa-solid fa-layer-group text-emerald-600"></i>สัดส่วนต้นทุนตามหมวดหมู่</span>
+              <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+            </summary>
+            <div id="costBreakdownBox" class="space-y-2.5 mt-3"></div>
+          </details>
+
+          <!-- Tool 3: Yield Estimation (NDVI) -->
+          <details class="dash-accordion rounded-2xl border border-emerald-200/80 dark:border-emerald-800/60 bg-slate-50/70 dark:bg-slate-900/40 px-3.5 py-2.5">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+              <span class="text-xs font-extrabold text-emerald-900 dark:text-emerald-300 flex items-center gap-1.5 min-w-0"><i class="fa-solid fa-satellite-dish text-emerald-600 shrink-0"></i><span class="truncate">คาดการณ์ผลผลิต & รายได้ (NDVI)</span></span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span id="yieldEstBadge" class="text-[9px] font-bold rounded-full px-2 py-0.5 bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300">รอข้อมูล</span>
+                <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+              </div>
+            </summary>
+            <div class="mt-3">
+              <div class="grid grid-cols-3 gap-2">
+                <div class="metric-card text-center"><div class="text-[9px] text-slate-500">คาดการณ์/ไร่</div><div id="yieldPerRai" class="text-sm font-black mt-0.5">— กก.</div></div>
+                <div class="metric-card text-center"><div class="text-[9px] text-slate-500">ผลผลิตรวม</div><div id="yieldTotalKg" class="text-sm font-black text-emerald-700 dark:text-emerald-400 mt-0.5">— ตัน</div></div>
+                <div class="metric-card text-center"><div class="text-[9px] text-slate-500">รายได้ประเมิน</div><div id="yieldEstIncome" class="text-sm font-black text-amber-600 dark:text-amber-400 mt-0.5">— ฿</div></div>
+              </div>
+              <div class="mt-2.5 flex items-center justify-between gap-2 text-[10px] bg-white/80 dark:bg-slate-800/70 rounded-xl px-3 py-2 border border-emerald-100 dark:border-slate-700">
+                <label class="font-bold text-slate-600 dark:text-slate-300">ราคาประเมิน (บาท/กก.):</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="yieldAssumedPrice" type="number" value="10.5" min="1" step="0.5" oninput="renderSatelliteYieldEstimation()" class="w-16 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1 text-right font-black text-xs">
+                  <button type="button" onclick="fillExpectedYieldToForm()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition">ดึงลงฟอร์มขาย</button>
+                </div>
+              </div>
+              <p id="yieldEstNote" class="text-[10px] text-slate-500 dark:text-slate-400 mt-2 leading-relaxed">ประเมินจากดัชนี NDVI ล่าสุด พันธุ์ข้าว และพื้นที่แปลง</p>
+            </div>
+          </details>
+
+          <!-- Tool 4: Rice Moisture & Milling Price Calculator -->
+          <details id="moistureCalcCard" class="dash-accordion rounded-2xl border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/40 dark:bg-slate-900/40 px-3.5 py-2.5">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+              <span class="text-xs font-extrabold text-amber-900 dark:text-amber-300 flex items-center gap-1.5 min-w-0"><i class="fa-solid fa-scale-balanced text-amber-600 shrink-0"></i><span class="truncate">คำนวณน้ำหนัก & ราคาตามความชื้นข้าว</span></span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-[9px] font-bold rounded-full px-2 py-0.5 bg-white dark:bg-slate-700 text-amber-700 dark:text-amber-300">มาตรฐาน 15%</span>
+                <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+              </div>
+            </summary>
+            <div class="mt-3 space-y-2.5">
+              <p class="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                คำนวณน้ำหนักเทียบความชื้นมาตรฐาน 15% ตามสูตรมวลแห้งจริง และเปรียบเทียบขายสดกับตาก/อบ (กรอกเกณฑ์หักความชื้นของโรงสีในพื้นที่ได้เอง)
+              </p>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">น้ำหนักข้าวสด (กก.)</label>
+                  <input id="moistWetKg" type="number" min="1" step="1" value="5000" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">ความชื้นที่วัดได้ (%)</label>
+                  <input id="moistActualPct" type="number" min="10" max="35" step="0.5" value="25" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">ราคาฐาน 15% (฿/ตัน)</label>
+                  <input id="moistBasePriceTon" type="number" min="1000" step="100" value="10500" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+                </div>
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">โรงสีหัก (฿/ตัน ต่อ 1%)</label>
+                  <input id="moistDeductPerPct" type="number" min="0" step="10" value="200" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+                </div>
+                <div class="col-span-2 sm:col-span-2">
+                  <label class="block text-[10px] font-bold text-slate-500 mb-1">ค่าตาก/ค่าอบลดชื้น (฿/ตันสด · เว้น 0 ได้)</label>
+                  <input id="moistDryCostTon" type="number" min="0" step="50" value="300" oninput="renderMoisturePriceCalc()" class="w-full bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-600 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+                </div>
+              </div>
+              <div id="moistureCalcResult" class="rounded-xl bg-white/90 dark:bg-slate-800/90 border border-amber-200/80 dark:border-slate-700 p-3 text-xs space-y-2"></div>
+            </div>
+          </details>
+
+          <!-- Tool 5: Export Reports (Excel / PDF / GAP) -->
+          <details class="dash-accordion rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 px-3.5 py-2.5">
+            <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+              <span class="text-xs font-extrabold flex items-center gap-1.5"><i class="fa-solid fa-file-export text-sky-600"></i>ส่งออกรายงานบัญชี (Excel / PDF / ใบ GAP)</span>
+              <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+            </summary>
+            <div class="grid grid-cols-3 gap-2 mt-3">
+              <button type="button" onclick="exportAccountingCSV()" class="map-tool-btn !min-h-[36px] !py-1.5"><i class="fa-solid fa-file-csv text-emerald-600"></i>Excel</button>
+              <button type="button" onclick="printSeasonReport()" class="map-tool-btn !min-h-[36px] !py-1.5"><i class="fa-solid fa-print text-slate-600 dark:text-slate-300"></i>PDF</button>
+              <button type="button" onclick="printGapReport()" class="map-tool-btn !min-h-[36px] !py-1.5"><i class="fa-solid fa-file-shield text-sky-600"></i>ใบ GAP</button>
+            </div>
+          </details>
         </div>
-        <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3.5">เปรียบเทียบต้นทุน รายรับ ผลผลิตต่อไร่ และกำไรสุทธิของแต่ละรอบปลูกในแปลงนี้</p>
-        <div id="seasonComparisonChart" class="mb-4"></div>
-        <div id="seasonHistoryList" class="space-y-2.5"></div>
       </div>
 
-      <!-- Photo Gallery -->
-      <div class="app-card p-4 sm:p-5">
-        <h2 class="text-sm font-extrabold mb-1 flex items-center gap-2">
-          <span class="w-8 h-8 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-300 flex items-center justify-center"><i class="fa-solid fa-camera"></i></span>
-          สมุดภาพแปลงนา (ตามระยะ)
-        </h2>
-        <p class="text-[11px] text-slate-400 mb-3.5">แตะรูปเพื่อดูขยาย เปลี่ยนรูป หรือลบได้ (เก็บแยกในฐานข้อมูล IndexedDB ของอุปกรณ์นี้ ไม่กินพื้นที่เซฟหลัก)</p>
-        <div class="grid grid-cols-2 gap-3" id="photoGalleryGrid"></div>
-      </div>
+      <!-- Multi-Season Archive & Profit Comparison (folded by default) -->
+      <details id="seasonArchiveCard" class="dash-accordion app-card p-4 sm:p-5">
+        <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+          <div class="text-sm font-extrabold flex items-center gap-2 min-w-0">
+            <span class="w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0"><i class="fa-solid fa-clock-rotate-left"></i></span>
+            <span class="truncate">ประวัติหลายฤดูปลูก & เปรียบเทียบกำไร</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="seasonCountBadge" class="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-full">0 ฤดูย้อนหลัง</span>
+            <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+          </div>
+        </summary>
+        <div class="mt-3.5">
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">เปรียบเทียบต้นทุน รายรับ ผลผลิตต่อไร่ และกำไรสุทธิของแต่ละรอบปลูกในแปลงนี้</p>
+          <div id="seasonComparisonChart" class="mb-4"></div>
+          <div id="seasonHistoryList" class="space-y-2.5"></div>
+        </div>
+      </details>
+
+      <!-- Photo Gallery (folded by default) -->
+      <details class="dash-accordion app-card p-4 sm:p-5">
+        <summary class="flex items-center justify-between gap-2 cursor-pointer list-none select-none">
+          <div class="text-sm font-extrabold flex items-center gap-2">
+            <span class="w-8 h-8 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0"><i class="fa-solid fa-camera"></i></span>
+            สมุดภาพแปลงนา (ตามระยะ)
+          </div>
+          <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 accordion-chevron"></i>
+        </summary>
+        <div class="mt-3.5">
+          <p class="text-[11px] text-slate-400 mb-3">แตะรูปเพื่อดูขยาย เปลี่ยนรูป หรือลบได้ (เก็บแยกในฐานข้อมูล IndexedDB ของอุปกรณ์นี้ ไม่กินพื้นที่เซฟหลัก)</p>
+          <div class="grid grid-cols-2 gap-3" id="photoGalleryGrid"></div>
+        </div>
+      </details>
     </section>
 
     <!-- ==================== TAB 6: SETTINGS ==================== -->
