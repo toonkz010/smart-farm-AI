@@ -3755,6 +3755,8 @@ function fillExpectedYieldToForm() {
   const assumed = document.getElementById('yieldAssumedPrice')?.value || 10.5;
   if (yInput && _lastEstimatedTotalKg > 0) yInput.value = _lastEstimatedTotalKg;
   if (pInput) pInput.value = assumed;
+  const acc = document.getElementById('harvestFormAccordion');
+  if (acc) { acc.open = true; acc.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   showMsg('ดึงค่าประมาณลงฟอร์มแล้ว กรุณาแก้เป็นตัวเลขขายจริงก่อนบันทึก');
 }
 
@@ -6158,6 +6160,8 @@ function applyMoistureCalcToHarvestForm(mode = 'wet') {
 
   const yInput = document.getElementById('harvestYield');
   const pInput = document.getElementById('harvestPrice');
+  const acc = document.getElementById('harvestFormAccordion');
+  if (acc) { acc.open = true; acc.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   if (mode === 'dry') {
     if (yInput) yInput.value = res.std15Kg;
     if (pInput) pInput.value = res.basePriceKg;
