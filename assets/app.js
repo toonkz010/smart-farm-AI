@@ -21,31 +21,57 @@ const satelliteSurfaceConfig = {
 };
 
 const RICE_V = {
-  kdml105: { name: 'ขาวดอกมะลิ 105', days: 120, group: 'หอม/ข้าวขาว' },
-  rd15: { name: 'กข15', days: 115, group: 'หอม/ข้าวขาว' },
-  rd43: { name: 'กข43', days: 95, group: 'หอม/ข้าวขาว' },
-  rd85: { name: 'กข85', days: 118, group: 'หอม/ข้าวขาว' },
-  rd95: { name: 'กข95 (ดกเจ้าพระยา)', days: 100, group: 'หอม/ข้าวขาว' },
-  pathum1: { name: 'ปทุมธานี 1', days: 110, group: 'หอม/ข้าวขาว' },
+  // ข้าวหอม / พื้นนุ่ม
+  om5451: { name: 'ข้าว 5451 (OM5451)', days: 95, group: 'หอม/พื้นนุ่ม' },
+  kdml105: { name: 'ขาวดอกมะลิ 105', days: 120, group: 'หอม/พื้นนุ่ม' },
+  rd15: { name: 'กข15', days: 115, group: 'หอม/พื้นนุ่ม' },
+  pathum1: { name: 'ปทุมธานี 1', days: 110, group: 'หอม/พื้นนุ่ม' },
+  rd43: { name: 'กข43', days: 95, group: 'หอม/พื้นนุ่ม' },
+  rd79: { name: 'กข79 (ชัยนาท 62)', days: 115, group: 'หอม/พื้นนุ่ม' },
+  rd87: { name: 'กข87', days: 116, group: 'หอม/พื้นนุ่ม' },
+  rd99: { name: 'กข99 (หอมคลองหลวง 72)', days: 115, group: 'หอม/พื้นนุ่ม' },
+  // ข้าวขาว / นาปรัง
+  rd41: { name: 'กข41', days: 100, group: 'ข้าวขาว/นาปรัง' },
+  rd47: { name: 'กข47', days: 105, group: 'ข้าวขาว/นาปรัง' },
+  rd49: { name: 'กข49', days: 105, group: 'ข้าวขาว/นาปรัง' },
+  rd57: { name: 'กข57 (ปทุมธานี 200)', days: 110, group: 'ข้าวขาว/นาปรัง' },
+  rd61: { name: 'กข61', days: 90, group: 'ข้าวขาว/นาปรัง' },
+  rd85: { name: 'กข85', days: 118, group: 'ข้าวขาว/นาปรัง' },
+  rd95: { name: 'กข95 (ดกเจ้าพระยา)', days: 100, group: 'ข้าวขาว/นาปรัง' },
+  pl2: { name: 'พิษณุโลก 2', days: 120, group: 'ข้าวขาว/นาปรัง' },
+  cnt1: { name: 'ชัยนาท 1', days: 122, group: 'ข้าวขาว/นาปรัง' },
+  sp1: { name: 'สุพรรณบุรี 1', days: 120, group: 'ข้าวขาว/นาปรัง' },
+  // ข้าวเหนียว
   rd6: { name: 'กข6', days: 130, group: 'ข้าวเหนียว' },
+  rd10: { name: 'กข10', days: 130, group: 'ข้าวเหนียว' },
+  rd12: { name: 'กข12 (หนองคาย 80)', days: 120, group: 'ข้าวเหนียว' },
+  rd22: { name: 'กข22', days: 130, group: 'ข้าวเหนียว' },
   sanpatong1: { name: 'สันป่าตอง 1', days: 130, group: 'ข้าวเหนียว' },
   maejo2: { name: 'กข-แม่โจ้ 2', days: 135, group: 'ข้าวเหนียว' },
   khaoniaoniaogu: { name: 'เขี้ยวงู 8974', days: 130, group: 'ข้าวเหนียว' },
-  rd22: { name: 'กข22', days: 130, group: 'ข้าวเหนียว' },
-  riceberry: { name: 'ไรซ์เบอร์รี่', days: 130, group: 'ข้าวเพื่อสุขภาพ' },
-  tubtim: { name: 'ทับทิมชุมแพ (กข69)', days: 135, group: 'ข้าวเพื่อสุขภาพ' },
+  // ข้าวเพื่อสุขภาพ / พื้นเมือง
+  riceberry: { name: 'ไรซ์เบอร์รี่', days: 130, group: 'ข้าวเพื่อสุขภาพ/พื้นเมือง' },
+  tubtim: { name: 'ทับทิมชุมแพ (กข69)', days: 135, group: 'ข้าวเพื่อสุขภาพ/พื้นเมือง' },
+  homnil: { name: 'หอมนิล', days: 98, group: 'ข้าวเพื่อสุขภาพ/พื้นเมือง' },
+  sangyod: { name: 'สังข์หยดพัทลุง', days: 145, group: 'ข้าวเพื่อสุขภาพ/พื้นเมือง' },
+  lebnok: { name: 'เล็บนกปัตตานี', days: 150, group: 'ข้าวเพื่อสุขภาพ/พื้นเมือง' },
 };
 
 const RICE_SENSITIVITY = {
-  kdml105: 'sensitive', rd15: 'sensitive', rd6: 'sensitive', khaoniaoniaogu: 'sensitive',
-  rd43: 'insensitive', rd85: 'insensitive', rd95: 'insensitive', pathum1: 'insensitive',
-  sanpatong1: 'insensitive', maejo2: 'insensitive', rd22: 'insensitive', riceberry: 'insensitive', tubtim: 'insensitive',
+  kdml105: 'sensitive', rd15: 'sensitive', rd6: 'sensitive', rd12: 'sensitive', khaoniaoniaogu: 'sensitive',
+  sangyod: 'sensitive', lebnok: 'sensitive',
+  om5451: 'insensitive', rd41: 'insensitive', rd43: 'insensitive', rd47: 'insensitive', rd49: 'insensitive',
+  rd57: 'insensitive', rd61: 'insensitive', rd79: 'insensitive', rd85: 'insensitive', rd87: 'insensitive',
+  rd95: 'insensitive', rd99: 'insensitive', pathum1: 'insensitive', pl2: 'insensitive', cnt1: 'insensitive',
+  sp1: 'insensitive', rd10: 'insensitive', sanpatong1: 'insensitive', maejo2: 'insensitive', rd22: 'insensitive',
+  riceberry: 'insensitive', tubtim: 'insensitive', homnil: 'insensitive',
 };
 
 const VARIETY_BASE_YIELD = {
-  kdml105: 550, rd15: 560, rd6: 580, khaoniaoniaogu: 550,
-  rd43: 750, rd85: 850, rd95: 820, pathum1: 780,
-  sanpatong1: 680, maejo2: 670, rd22: 700, riceberry: 520, tubtim: 550,
+  om5451: 900, kdml105: 550, rd15: 560, pathum1: 780, rd43: 750, rd79: 809, rd87: 734, rd99: 780,
+  rd41: 722, rd47: 793, rd49: 733, rd57: 714, rd61: 850, rd85: 850, rd95: 885, pl2: 807, cnt1: 740, sp1: 806,
+  rd6: 580, rd10: 670, rd12: 470, rd22: 684, sanpatong1: 630, maejo2: 670, khaoniaoniaogu: 550,
+  riceberry: 520, tubtim: 550, homnil: 550, sangyod: 330, lebnok: 480,
 };
 
 const KB = [
@@ -91,19 +117,36 @@ const RICE_CALENDAR_REGIONS = {
 };
 
 const RICE_CALENDAR_GUIDE = {
+  om5451: { sensitivity: 'insensitive', regions: ['central', 'eastwest', 'north'], note: 'ข้าว 5451 (OM5451) เป็นข้าวเจ้าพื้นนุ่มไม่ไวต่อช่วงแสง (สายพันธุ์จากเวียดนามที่นิยมปลูกในไทย ไม่ใช่พันธุ์รับรองของกรมการข้าว) อายุสั้น ~90–100 วัน ปลูกได้ทั้งนาปีและนาปรังในเขตชลประทาน ควรเช็กโรคไหม้และเพลี้ยกระโดดสม่ำเสมอ', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'อ้างอิงแนวทางจัดการนาชลประทาน กรมการข้าว' },
   kdml105: { sensitivity: 'sensitive', regions: ['north', 'northeast'], note: 'ขาวดอกมะลิ 105 เป็นพันธุ์ไวต่อช่วงแสง เหมาะกับนาปีและพื้นที่อาศัยน้ำฝน โดยเฉพาะแหล่งปลูกภาคอีสาน/ภาคเหนือ ไม่ควรถือเป็นพันธุ์นาปรังทั่วไป', source: 'https://rkb.ricethailand.go.th/web/content_page.php?code=A-NK3VD7GCBE', sourceTitle: 'กรมการข้าว: ช่วงปลูกขาวดอกมะลิ 105' },
   rd15: { sensitivity: 'sensitive', regions: ['north', 'northeast'], note: 'กข15 เป็นพันธุ์ไวต่อช่วงแสง ให้ยึดฤดูนาปีและกำหนดวันหว่านตามฝน/พื้นที่ที่แนะนำสำหรับพันธุ์นี้', source: 'https://nutri.ricethailand.go.th/th/rice/6723afa27afca63cb95c56bc', sourceTitle: 'ข้อมูลพันธุ์ กข15' },
+  rd41: { sensitivity: 'insensitive', regions: ['central', 'eastwest', 'north'], note: 'กข41 ไม่ไวต่อช่วงแสง อายุเก็บเกี่ยว ~95–105 วัน (ผลผลิตเฉลี่ย ~722 กก./ไร่) เหมาะกับเขตชลประทานภาคกลางและภาคเหนือตอนล่าง ปลูกได้ทั้งนาปีและนาปรัง', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: ข้อมูลพันธุ์ กข41' },
   rd43: { sensitivity: 'insensitive', regions: ['central', 'eastwest'], note: 'กข43 ไม่ไวต่อช่วงแสง อายุเก็บเกี่ยวประมาณ 95 วันเมื่อหว่านน้ำตม แหล่งข้อมูลกรมการข้าวระบุอายุสั้น ควรวางรอบปลูกย้อนจากช่วงน้ำพร้อมและช่วงเก็บเกี่ยวที่ต้องการ', source: 'https://rkb.ricethailand.go.th/web/content_page.php?code=71XYSZE1QLDZG1CTFNEA3IT415LQU', sourceTitle: 'กรมการข้าว: พันธุ์ กข43' },
+  rd47: { sensitivity: 'insensitive', regions: ['central', 'eastwest', 'north'], note: 'กข47 ไม่ไวต่อช่วงแสง อายุเก็บเกี่ยว ~104–112 วัน (ผลผลิตเฉลี่ย ~793 กก./ไร่) ต้านทานเพลี้ยกระโดดสีน้ำตาลและโรคไหม้ค่อนข้างดี เหมาะกับนาชลประทานภาคกลาง', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: ข้อมูลพันธุ์ กข47' },
+  rd49: { sensitivity: 'insensitive', regions: ['central', 'eastwest', 'north'], note: 'กข49 ไม่ไวต่อช่วงแสง อายุเก็บเกี่ยว ~102–112 วัน (ผลผลิตเฉลี่ย ~733 กก./ไร่) เหมาะกับนาชลประทาน ปลูกได้ทั้งนาปีและนาปรัง', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: ข้อมูลพันธุ์ กข49' },
+  rd57: { sensitivity: 'insensitive', regions: ['central', 'eastwest', 'north'], note: 'กข57 (ปทุมธานี 200) ไม่ไวต่อช่วงแสง อายุเก็บเกี่ยว ~107–120 วัน ให้ผลผลิตสูง เหมาะกับเขตชลประทานภาคกลางและภาคเหนือตอนล่าง', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: ข้อมูลพันธุ์ กข57' },
+  rd61: { sensitivity: 'insensitive', regions: ['central', 'eastwest', 'north'], note: 'กข61 ไม่ไวต่อช่วงแสง อายุสั้นมาก (~85–95 วัน) ต้นเตี้ยแข็ง เหมาะกับพื้นที่ชลประทานที่ต้องการเก็บเกี่ยวไวหรือหลบน้ำหลาก', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: ข้อมูลพันธุ์ กข61' },
+  rd79: { sensitivity: 'insensitive', regions: ['central', 'eastwest', 'north'], note: 'กข79 (ชัยนาท 62) ข้าวเจ้าพื้นนุ่มไม่ไวต่อช่วงแสง อายุ ~113–118 วัน ผลผลิตเฉลี่ย ~809 กก./ไร่ เหมาะกับนาชลประทานภาคกลางและภาคเหนือตอนล่าง', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: ข้อมูลพันธุ์ กข79' },
   rd85: { sensitivity: 'insensitive', regions: ['north', 'central', 'eastwest'], note: 'กข85 ไม่ไวต่อช่วงแสง อายุเก็บเกี่ยวประมาณ 115–120 วันเมื่อปักดำ และมีข้อมูลแนะนำพื้นที่นาชลประทานภาคเหนือตอนล่าง/ภาคกลาง', source: 'https://rkb.ricethailand.go.th/web/content_page.php?code=A-U0S8J9FO7J', sourceTitle: 'กรมการข้าว: พันธุ์ กข85' },
+  rd87: { sensitivity: 'insensitive', regions: ['central', 'eastwest', 'north'], note: 'กข87 ข้าวเจ้าพื้นนุ่มไม่ไวต่อช่วงแสง อายุ ~114–123 วัน ผลผลิตเฉลี่ย ~734 กก./ไร่ เหมาะกับเขตชลประทานภาคกลางและภาคเหนือตอนล่าง', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: ข้อมูลพันธุ์ กข87' },
   rd95: { sensitivity: 'insensitive', regions: ['north', 'central', 'eastwest'], note: 'กข95 ไม่ไวต่อช่วงแสง อายุเก็บเกี่ยวประมาณ 95–100 วันเมื่อนาหว่านน้ำตม แหล่งข้อมูลแนะนำพื้นที่นาชลประทานภาคเหนือตอนล่างและภาคกลาง', source: 'https://rkb.ricethailand.go.th/web/content_page.php?code=A-S8EUQHY4OM', sourceTitle: 'กรมการข้าว: พันธุ์ กข95' },
+  rd99: { sensitivity: 'insensitive', regions: ['central', 'eastwest', 'north'], note: 'กข99 (หอมคลองหลวง 72) ข้าวเจ้าพื้นนุ่มมีกลิ่นหอม ไม่ไวต่อช่วงแสง อายุ ~115 วัน (ปักดำ) ศักยภาพผลผลิตสูง เหมาะกับนาชลประทาน', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: ข้อมูลพันธุ์ กข99' },
   pathum1: { sensitivity: 'insensitive', regions: ['central', 'eastwest'], note: 'ปทุมธานี 1 ไม่ไวต่อช่วงแสง และมีคำแนะนำในเขตชลประทานภาคกลาง ควรตรวจแผนส่งน้ำและหลีกเลี่ยงรอบที่มีความเสี่ยงจากอากาศเย็นในช่วงออกดอก', source: 'https://rkb.ricethailand.go.th/web/content_page.php?code=CXQK8Z8SSU1C4OCST4IZQ3XV4G8HA', sourceTitle: 'กรมการข้าว: พันธุ์ปทุมธานี 1' },
+  pl2: { sensitivity: 'insensitive', regions: ['north', 'central', 'eastwest'], note: 'พิษณุโลก 2 ไม่ไวต่อช่วงแสง อายุ ~119–121 วัน ผลผลิตเฉลี่ย ~807 กก./ไร่ ต้นแข็ง ต้านทานเพลี้ยกระโดดสีน้ำตาลได้ดี เหมาะกับนาชลประทานภาคเหนือตอนล่าง/ภาคกลาง', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: พันธุ์พิษณุโลก 2' },
+  cnt1: { sensitivity: 'insensitive', regions: ['central', 'eastwest'], note: 'ชัยนาท 1 ข้าวเจ้าพื้นแข็งไม่ไวต่อช่วงแสง อายุ ~119–130 วัน ผลผลิตเฉลี่ย ~740 กก./ไร่ ไม่ควรปลูกเลยเดือนมีนาคมในฤดูแล้งเพราะอายุจะยาวขึ้น', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: พันธุ์ชัยนาท 1' },
+  sp1: { sensitivity: 'insensitive', regions: ['central', 'eastwest'], note: 'สุพรรณบุรี 1 ข้าวเจ้าไม่ไวต่อช่วงแสง อายุ ~120 วัน (ปักดำ) ผลผลิตเฉลี่ย ~806 กก./ไร่ ต้นแข็งไม่ล้มง่าย ตอบสนองปุ๋ยดี เหมาะกับนาชลประทาน', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: พันธุ์สุพรรณบุรี 1' },
   rd6: { sensitivity: 'sensitive', regions: ['north', 'northeast'], note: 'กข6 เป็นข้าวเหนียวไวต่อช่วงแสง เหมาะกับนาปี ภาคเหนือ/อีสานควรกำหนดวันหว่านให้ต้นข้าวตั้งตัวตามฝนและให้ช่วงออกดอกตรงฤดูกาลของพื้นที่', source: 'https://rkb.ricethailand.go.th/sys_file/uploads/2026012310-n4wsr0uzns.pdf', sourceTitle: 'กรมการข้าว: ข้อมูลพันธุ์ กข6' },
+  rd10: { sensitivity: 'insensitive', regions: ['north', 'northeast'], note: 'กข10 ข้าวเหนียวไม่ไวต่อช่วงแสง อายุ ~130–135 วัน ผลผลิตเฉลี่ย ~660–680 กก./ไร่ ปลูกได้ทั้งนาปีและนาปรังในพื้นที่ชลประทานภาคเหนือ/อีสาน', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: พันธุ์ กข10' },
+  rd12: { sensitivity: 'sensitive', regions: ['north', 'northeast'], note: 'กข12 (หนองคาย 80) ข้าวเหนียวไวต่อช่วงแสง เก็บเกี่ยวกลางเดือน พ.ย. (อายุเบากว่า กข6 ~10 วัน) เหมาะกับนาน้ำฝนและนาค่อนข้างดอนในภาคอีสาน/เหนือ', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: พันธุ์ กข12 (หนองคาย 80)' },
   sanpatong1: { sensitivity: 'insensitive', regions: ['north', 'northeast'], note: 'สันป่าตอง 1 เป็นข้าวเหนียวไม่ไวต่อช่วงแสง แหล่งกรมการข้าวระบุพื้นที่นาชลประทานภาคเหนือตอนบนและภาคอีสาน และปลูกได้ตลอดปีเมื่อมีน้ำเพียงพอ', source: 'https://rkb.ricethailand.go.th/web/content_page.php?code=EYB6BBCTLJ5IMF0H4VB68K89DVH46', sourceTitle: 'กรมการข้าว: สันป่าตอง 1' },
   maejo2: { sensitivity: 'insensitive', regions: ['north'], note: 'กข-แม่โจ้ 2 เป็นข้าวเหนียวไม่ไวต่อช่วงแสง อายุเก็บเกี่ยวประมาณ 135 วัน และมีข้อมูลแนะนำพื้นที่ภาคเหนือตอนบน ปลูกต่อเนื่องได้เมื่อมีน้ำและจัดการแปลงเหมาะสม', source: 'https://rkb.ricethailand.go.th/web/content_page.php?code=IZH3KL9O63P3JAWWW4Z7M4PVNFXIU', sourceTitle: 'กรมการข้าว: กข-แม่โจ้ 2' },
   khaoniaoniaogu: { sensitivity: 'sensitive', regions: ['north'], note: 'เขี้ยวงู 8974 เป็นข้าวเหนียวไวต่อช่วงแสงและมีที่มาจากแหล่งพันธุ์ภาคเหนือ ควรอิงปฏิทินนาปีในจังหวัดปลูกและคำแนะนำศูนย์วิจัยข้าว ไม่ควรยึดวันที่จากภาคอื่น', source: 'https://rkb.ricethailand.go.th/web/content_page.php?code=TN9ZCTIDEJOMAY34HPDUAFZ0DSOBC', sourceTitle: 'กรมการข้าว: เขี้ยวงู 8974' },
   rd22: { sensitivity: 'insensitive', regions: ['north', 'northeast'], note: 'กข22 เป็นข้าวเหนียวไม่ไวต่อช่วงแสง แหล่งกรมการข้าวแนะนำพื้นที่มีชลประทาน โดยเฉพาะภาคอีสานและภาคเหนือตอนบน', source: 'https://rkb.ricethailand.go.th/web/content_page.php?code=7Z795SNVKJXY8RDO5QM1CHEFJ5PTH', sourceTitle: 'กรมการข้าว: กข22' },
   riceberry: { sensitivity: 'insensitive', regions: ['north', 'northeast'], note: 'ไรซ์เบอร์รี่ไม่ไวต่อช่วงแสง อายุเก็บเกี่ยวประมาณ 130 วัน ศูนย์วิทยาศาสตร์ข้าว ม.เกษตรศาสตร์ระบุแหล่งผลิตหลักทางเหนือ/อีสาน และอากาศเย็นสัมพันธ์กับสีเข้มของข้าวกล้อง', source: 'https://www.dna.kps.ku.ac.th/research/breeding/riceberry', sourceTitle: 'ศูนย์วิทยาศาสตร์ข้าว ม.เกษตรศาสตร์: ไรซ์เบอร์รี่' },
   tubtim: { sensitivity: 'insensitive', regions: ['northeast', 'central'], note: 'ทับทิมชุมแพ (กข69) เป็นข้าวเจ้าไม่ไวต่อช่วงแสง อายุออกดอกประมาณ 106 วันตามข้อมูลพันธุ์ที่เผยแพร่ ควรยึดพื้นที่ทดสอบ/ส่งเสริมและจัดวันปลูกให้ตรงกับน้ำและฤดูของจังหวัด', source: 'https://thaifarmer.lib.ku.ac.th/news/615e9d840f160d5665f64528', sourceTitle: 'ข้อมูลพันธุ์ทับทิมชุมแพจากแหล่งความรู้เกษตร' },
+  homnil: { sensitivity: 'insensitive', regions: ['north', 'northeast', 'central'], note: 'หอมนิล ข้าวสีนิลไม่ไวต่อช่วงแสง อายุสั้น ~95–100 วัน ปลูกได้ตลอดปีเมื่อมีน้ำเพียงพอ ผลผลิตเฉลี่ย ~400–700 กก./ไร่', source: 'https://www.dna.kps.ku.ac.th/', sourceTitle: 'ศูนย์วิทยาศาสตร์ข้าว ม.เกษตรศาสตร์: หอมนิล' },
+  sangyod: { sensitivity: 'sensitive', regions: ['southEast', 'southWest'], note: 'สังข์หยดพัทลุง ข้าวพื้นเมือง GI ภาคใต้ ไวต่อช่วงแสงอ่อน ปลูกฤดูนาปีภาคใต้ (ปักดำ ก.ย. เก็บเกี่ยว ~10 ก.พ.) ผลผลิตเฉลี่ย ~330 กก./ไร่', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: พันธุ์สังข์หยดพัทลุง' },
+  lebnok: { sensitivity: 'sensitive', regions: ['southEast', 'southWest'], note: 'เล็บนกปัตตานี ข้าวเจ้าพื้นเมืองภาคใต้ไวต่อช่วงแสง เก็บเกี่ยวช่วงเดือน ก.พ. เหมาะกับนาลุ่มน้ำแห้งช้า ผลผลิตเฉลี่ย ~480 กก./ไร่', source: 'https://rkb.ricethailand.go.th/', sourceTitle: 'กรมการข้าว: พันธุ์เล็บนกปัตตานี' },
 };
 
 const RICE_CAL_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -1935,7 +1978,7 @@ function buildPlotStages(p) {
   // - Flowering / Heading (ออกดอก) occurs ~28–30 days before harvest
   // - Panicle Initiation (กำเนิดช่อดอก) occurs ~25–30 days before flowering (~55–60 days before harvest)
   // - Pre-harvest drainage (ระบายน้ำก่อนเกี่ยว): 7–10 days before harvest (10–14 days for clay soils)
-  const headingDay = Math.max(65, D - 30);
+  const headingDay = Math.max(60, D - 30);
   const piStart = Math.max(38, D - 60);
   const tillerEnd = piStart - 1;
   const tillerSpan = Math.max(6, tillerEnd - 31);
@@ -3324,7 +3367,7 @@ function computeWaterAdvice() {
   else if (remaining <= drainWindow) { stage = 'harvest'; stageLabel = 'ใกล้เก็บเกี่ยว'; }
   else if (age <= 12) { stage = 'seedling'; stageLabel = 'ระยะงอก/ต้นกล้า'; }
   else if (age < Math.max(38, v.days - 60)) { stage = 'tillering'; stageLabel = 'ระยะแตกกอ'; }
-  else if (age < Math.max(65, v.days - 30)) { stage = 'booting'; stageLabel = 'ระยะกำเนิดช่อดอก–ตั้งท้อง'; }
+  else if (age < Math.max(60, v.days - 30)) { stage = 'booting'; stageLabel = 'ระยะกำเนิดช่อดอก–ตั้งท้อง'; }
   else { stage = 'flowering'; stageLabel = 'ระยะออกดอก–น้ำนม'; }
 
   const critical = stage === 'booting' || stage === 'flowering';
@@ -5865,7 +5908,7 @@ function evaluateAwdLevel(cmVal, plot = getP()) {
   const D = Number(v.days) || 120;
   const age = plot && isValidISODate(plot.sowDate) ? Math.max(0, calendarDayDiff(plot.sowDate, dateISO()) ?? 0) : 30;
   const remaining = Math.max(0, D - age);
-  const headingDay = Math.max(65, D - 30);
+  const headingDay = Math.max(60, D - 30);
   const drainWindow = plot?.soilType === 'clay' ? 12 : 10;
 
   // Critical flowering / booting window (Rice Dept: DO NOT dry from booting through ~2 weeks after flowering)
